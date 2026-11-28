@@ -260,7 +260,7 @@ async function guestView(token){
 
     ${canAdd ? `
     <h2>your guests</h2>
-    <p class="dim">adding guests is optional. you can add ${me.quota} ${me.quota === 1 ? 'guest' : 'guests'} in total. ${me.level + 1 < MAX_LEVEL && me.child_quota > 0 ? `each of them can add ${me.child_quota === 1 ? '1 guest' : me.child_quota + ' guests'}.` : `they can't add guests of their own.`} the guests you add will be <span class="q">${accessLabel(me.access)}</span>.</p>
+    <p class="dim">adding guests is optional. you can add ${me.quota} ${me.quota === 1 ? 'guest' : 'guests'} in total. ${me.level + 1 < MAX_LEVEL && me.child_quota > 0 ? `each of them can add ${me.child_quota === 1 ? '1 guest' : me.child_quota + ' guests'}.` : `they can't add guests of their own.`}</p>
     ${children.length ? `<div class="list">${children.map(c => `<div class="item"><span>${esc(c.name)} <span class="dim">${esc(c.email)} · <span class="q">${accessLabel(c.access)}</span></span></span><span>${c.status}</span></div>`).join('')}</div>` : ''}
     ${confirmed && remaining > 0 ? `
       <div id="rows"></div>
