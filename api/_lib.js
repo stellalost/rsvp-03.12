@@ -169,6 +169,28 @@ export async function scheduleInvite(item, when) {
   return data.id;
 }
 
+export function isBusy(error) {
+  if (!error) return false;
+  if (error.name === 'monthly_quota_exceeded' || error.name === 'daily_quota_exceeded') return false;
+  return error.name === 'rate_limit_exceeded' || error.statusCode === 429;
+}
+
+// both emails in one request, so a crowd uses half as many asks
+export async function sendConfirmPair(ackItem, inviteItem, when) {
+  const { data, error } = await resend.batch.send([
+    ackMessage(ackItem),
+    { ...inviteMessage(inviteItem), scheduledAt: when }
+  ]);
+  if (error) {
+    console.error('resend confirm error', error);
+    return { error };
+  }
+  const rows = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+  const releaseId = rows[1]?.id;
+  if (!releaseId) return { error: { message: 'the confirmation email was not accepted.' } };
+  return { releaseId };
+}
+
 export async function cancelScheduled(ids) {
   if (!ids?.length || typeof resend.emails?.cancel !== 'function') return;
   for (const id of ids) {

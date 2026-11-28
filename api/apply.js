@@ -1,4 +1,4 @@
-import { db, hash, bearer, guard, sendMany, scheduleInvite, RELEASE_MS } from './_lib.js';
+import { db, hash, bearer, guard, sendConfirmPair, isBusy, RELEASE_MS } from './_lib.js';
 
 export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
@@ -19,12 +19,16 @@ export default async function handler(req, res) {
     .maybeSingle();
   if (error || !data) return res.status(409).json({ error: 'we have already received your request.' });
 
-  await sendMany([{ to: data.email, name }], 'ack');
-  const emailId = await scheduleInvite({ to: data.email, name, token, access: data.access, quota: data.quota, level: data.level }, releaseAt);
-  if (!emailId) {
+  const sent = await sendConfirmPair(
+    { to: data.email, name },
+    { to: data.email, name, token, access: data.access, quota: data.quota, level: data.level },
+    releaseAt
+  );
+  if (!sent.releaseId) {
     await db.from('invites').update({ status: 'invited', applied_at: null, release_at: null }).eq('id', data.id).eq('status', 'confirmed');
+    if (isBusy(sent.error)) return res.status(429).json({ error: 'busy' });
     return res.status(502).json({ error: 'something went wrong. try again.' });
   }
-  await db.from('invites').update({ release_email_id: emailId }).eq('id', data.id);
+  await db.from('invites').update({ release_email_id: sent.releaseId }).eq('id', data.id);
   res.json({ ok: true });
 }

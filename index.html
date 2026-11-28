@@ -239,8 +239,17 @@ async function guestView(token){
       const name = $('#n').value.trim();
       if(!name){ flash('enter your name.', true); return; }
       $('#apply').disabled = true;
-      try { await api.apply(token, {name}); await guestView(token); }
-      catch(e){ flash(e.message, true); $('#apply').disabled = false; }
+      for(let attempt = 0; attempt < 80; attempt++){
+        try { await api.apply(token, {name}); await guestView(token); return; }
+        catch(e){
+          if(e.message !== 'busy' || attempt === 79){
+            flash(e.message === 'busy' ? 'something went wrong. try again.' : e.message, true);
+            $('#apply').disabled = false;
+            return;
+          }
+          await new Promise(r => setTimeout(r, 300 + Math.random() * 900));
+        }
+      }
     };
     return;
   }
