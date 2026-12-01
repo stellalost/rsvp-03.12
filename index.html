@@ -72,7 +72,7 @@ input.bad{border-style:dashed}
    vercel /api routes (see the fetch comments in each method).
 ---------------------------------------------------------------- */
 const MOCK = location.protocol === 'file:' || location.search.includes('mock');
-const CAPACITY = 3000;
+const CAPACITY = 5000;
 const MAX_LEVEL = 3;          // level 1 = first wave, level 3 can't add guests
 const DEFAULT_QUOTA = 3;      // how many guests a first-wave person can add
 const DEFAULT_CHILD_QUOTA = 3; // how many guests each of those people can add
@@ -164,7 +164,7 @@ const mockApi = {
     const dupes = rows.filter(r => db.some(d => d.email.toLowerCase() === r.email.toLowerCase() && d.status !== 'revoked'));
     if(dupes.length) throw new Error(dupes.map(r => r.email).join(', ') + ' already on the list.');
     if(reservedPlaces(db) + rows.reduce((n, r) => n + treeSize(r.quota, r.child_quota), 0) > CAPACITY)
-      throw new Error('that would go over the capacity of 3000.');
+      throw new Error('that would go over the capacity of 5000.');
     rows.forEach(r => db.push({id:nextId++,parent:null,name:r.name,email:r.email,phone:'',status:'invited',level:1,quota:r.quota,child_quota:r.child_quota,access:r.access,child_access:r.access,token:'t'+nextId}));
     return {added: rows.length, skipped: 0};
   },

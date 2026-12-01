@@ -14,7 +14,7 @@ export default async function handler(req, res) {
     seen.add(email);
     const places = (n, fallback) => {
       const v = parseInt(n, 10);
-      return Math.min(3000, Math.max(0, Number.isFinite(v) ? v : fallback));
+      return Math.min(5000, Math.max(0, Number.isFinite(v) ? v : fallback));
     };
     const access = (n) => {
       const v = String(n || 'c').trim().toLowerCase().replace(/\s+access$/, '');
