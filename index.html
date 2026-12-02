@@ -35,6 +35,11 @@ input.bad{border-style:dashed}
 .list{border-top:1px solid #333;margin:0 0 24px}
 .item{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #333}
 .item span:last-child{color:var(--dim);white-space:nowrap}
+.guest-edit{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:14px 0;border-bottom:1px solid #333}
+.guest-edit span{grid-column:1 / -1}
+.guest-edit input{min-width:0;padding:8px 10px}
+.guest-edit .hint{grid-column:1 / -1;margin:0}
+@media(min-width:561px){.guest-edit{grid-template-columns:140px 1fr auto}.guest-edit span{grid-column:auto}.guest-edit .hint{grid-column:1 / -1}}
 .msg{border:1px solid var(--line);padding:14px;margin:0 0 24px;text-transform:none}
 .q{text-transform:none}
 .msg.err{border-style:dashed}
@@ -156,6 +161,18 @@ const mockApi = {
     }
     guests.forEach(g => db.push({id:nextId++,parent:me.id,name:g.name,email:g.email,phone:'',status:'invited',level:me.level+1,quota:me.child_quota || 0,child_quota:0,access:me.access || 'standard',child_access:me.access || 'standard',token:'t'+nextId}));
   },
+  async editGuest(token, id, email){
+    await wait(200);
+    const me = db.find(d => d.token === token && d.status !== 'revoked');
+    if(!me || me.status !== 'confirmed' || me.level >= MAX_LEVEL) throw new Error('you can\'t edit guests.');
+    const child = db.find(d => d.id === id && d.parent === me.id && d.status !== 'revoked');
+    if(!child) throw new Error('this guest is not on your list.');
+    const next = String(email || '').trim().toLowerCase();
+    if(!/^\S+@\S+\.\S+$/.test(next)) throw new Error('enter a valid email.');
+    if(child.email.toLowerCase() === next) return;
+    if(db.some(d => d.id !== child.id && d.status !== 'revoked' && d.email.toLowerCase() === next)) throw new Error('already on the list');
+    Object.assign(child, {email: next, token: 't' + (++nextId), status: 'invited', applied_at: null, release_at: null});
+  },
   // GET /api/admin/list   (behind admin auth)
   async adminList(){ await wait(150); return {rows: db.map(d => ({...d})), count: active().length}; },
   // POST /api/admin/seed  {rows:[{name,email,quota,child_quota}]}
@@ -194,6 +211,7 @@ const realApi = {
   apply: (t, d) => call('apply', {method: 'POST', token: t, body: d}),
   confirm: (t, d) => call('confirm', {method: 'POST', token: t, body: d}),
   addGuests: (t, g) => call('guests', {method: 'POST', token: t, body: {guests: g}}),
+  editGuest: (t, id, email) => call('guest-email', {method: 'POST', token: t, body: {id, email}}),
   adminList: () => call('admin/list', {admin: 1}),
   adminSeed: rows => call('admin/seed', {method: 'POST', admin: 1, body: {rows}}),
   adminRevoke: id => call('admin/revoke', {method: 'POST', admin: 1, body: {id}}),
@@ -270,7 +288,7 @@ async function guestView(token){
     ${canAdd ? `
     <h2>your guests</h2>
     <p class="dim">adding guests is optional. you can add ${me.quota} ${me.quota === 1 ? 'guest' : 'guests'} in total. ${me.level + 1 < MAX_LEVEL && me.child_quota > 0 ? `each of them can add ${me.child_quota === 1 ? '1 guest' : me.child_quota + ' guests'}.` : `they can't add guests of their own.`}</p>
-    ${children.length ? `<div class="list">${children.map(c => `<div class="item"><span>${esc(c.name)} <span class="dim">${esc(c.email)} · <span class="q">${accessLabel(c.access)}</span></span></span><span>${c.status}</span></div>`).join('')}</div>` : ''}
+    ${children.length ? `<div class="list">${children.map(c => `<div class="guest-edit"><span>${esc(c.name)}</span><input type="email" value="${esc(c.email)}" aria-label="email for ${esc(c.name)}" data-email="${c.id}"><button class="btn small" type="button" data-save="${c.id}">save</button><p class="hint" hidden></p></div>`).join('')}</div><p class="dim">save sends a new invite. the old link stops working.</p>` : ''}
     ${confirmed && remaining > 0 ? `
       <div id="rows"></div>
       <p class="dim">${remaining} left</p>
@@ -278,6 +296,23 @@ async function guestView(token){
     ` : `<h2>your guests</h2><p class="dim">guest places are not available at this level. see you there.</p>`}`;
 
   const flash = (t, err) => { $('#flash').innerHTML = notice(t, err); window.scrollTo({top:0,behavior:'smooth'}); };
+
+  app.querySelectorAll('[data-save]').forEach(btn => {
+    const row = btn.closest('.guest-edit');
+    const input = row.querySelector('input');
+    const hint = row.querySelector('.hint');
+    const showErr = msg => { input.classList.add('bad'); hint.hidden = false; hint.textContent = msg; };
+    input.oninput = () => { input.classList.remove('bad'); hint.hidden = true; };
+    btn.onclick = async () => {
+      input.classList.remove('bad');
+      hint.hidden = true;
+      const email = input.value.trim();
+      if(!/^\S+@\S+\.\S+$/.test(email)){ showErr('enter a valid email.'); return; }
+      btn.disabled = true;
+      try { await api.editGuest(token, +btn.dataset.save, email); await guestView(token); }
+      catch(e){ showErr(/already on the list/i.test(e.message) ? 'already on the list' : e.message); btn.disabled = false; }
+    };
+  });
 
   if($('#rows')){
     const d = document.createElement('div');
