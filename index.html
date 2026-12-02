@@ -436,7 +436,7 @@ async function adminView(){
   app.innerHTML = `
     <p class="sub">guest list admin</p>
     <p>${reserved} / ${CAPACITY} places <span class="dim">(${confirmed} confirmed)</span></p>
-    <p class="actions"><button class="btn" id="dl">download invited and confirmed</button><button class="btn" id="clear">clear registry</button></p>
+    <p class="actions"><button class="btn" id="dl">download invited and confirmed</button><button class="btn" id="dl-confirmed">download confirmed</button><button class="btn" id="clear">clear registry</button></p>
     <div class="bar"><i style="width:${Math.min(100, reserved / CAPACITY * 100)}%"></i></div>
     <div id="flash"></div>
 
@@ -453,19 +453,20 @@ async function adminView(){
     const n = parseInt(v, 10);
     return Number.isFinite(n) && n >= 0 && n <= CAPACITY ? n : null;
   };
-  $('#dl').onclick = () => {
+  const downloadCsv = (people, filename) => {
     const byId = Object.fromEntries(rows.map(r => [r.id, r]));
     const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
-    const people = rows.filter(r => r.status === 'invited' || r.status === 'applied' || r.status === 'confirmed');
     const lines = [['name','access','email','phone','status','invited by','can invite','their guests can invite'],
       ...people.map(r => [r.name, accessLabel(r.access), r.email, r.phone || '', r.status, r.parent ? (byId[r.parent]?.name || '') : 'us', r.quota, r.child_quota])];
     const blob = new Blob([lines.map(line => line.map(cell).join(',')).join('\n')], {type:'text/csv'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'lost-guests.csv';
+    a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
+  $('#dl').onclick = () => downloadCsv(rows.filter(r => r.status === 'invited' || r.status === 'applied' || r.status === 'confirmed'), 'lost-guests.csv');
+  $('#dl-confirmed').onclick = () => downloadCsv(rows.filter(r => r.status === 'confirmed'), 'lost-confirmed.csv');
   const showLines = (lines, err) => {
     $('#flash').innerHTML = `<div class="msg ${err ? 'err' : ''}" role="status">${lines.map(esc).join('<br>')}</div>`;
   };
