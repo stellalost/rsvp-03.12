@@ -48,7 +48,15 @@ input.bad{border-style:dashed}
 .node{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:8px 0}
 .node:has(.num){grid-template-columns:3.2em 1fr auto}
 .node .num{color:var(--dim);font-variant-numeric:tabular-nums}
+.node .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .node.revoked{opacity:.35;text-decoration:line-through}
+.quota-edit{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;padding:0 0 14px}
+.quota-edit[hidden]{display:none}
+.quota-edit.one{grid-template-columns:1fr auto}
+.quota-edit label{margin:0}
+.quota-edit input{padding:8px 10px}
+.quota-edit .hint{grid-column:1 / -1;margin:0}
+@media(max-width:560px){.quota-edit,.quota-edit.one{grid-template-columns:1fr}}
 .bar{height:1px;background:#333;margin:12px 0 28px}
 .bar i{display:block;height:3px;background:var(--fg);margin-top:-1px}
 .dev{position:fixed;bottom:0;left:0;right:0;background:#111;border-top:1px solid #333;padding:8px 16px;font-size:12px;text-align:center}
@@ -191,6 +199,31 @@ const mockApi = {
     await wait(150);
     const walk = i => { db.find(d => d.id === i).status = 'revoked'; kids(i).forEach(c => walk(c.id)); };
     walk(id);
+  },
+  async adminSetQuota(id, quota, childQuota){
+    await wait(150);
+    const me = db.find(d => d.id === id && d.status !== 'revoked');
+    if(!me) throw new Error('this person is not on the list.');
+    if(me.level >= MAX_LEVEL) throw new Error('this person can\'t add guests.');
+    const num = v => { const n = parseInt(v, 10); return Number.isInteger(n) && n >= 0 && n <= CAPACITY ? n : null; };
+    const q = num(quota);
+    const c = me.level >= 2 ? 0 : num(childQuota);
+    if(q === null || c === null) throw new Error('guest numbers must be from 0 to 5000.');
+    const mine = kids(me.id).filter(d => d.status !== 'revoked');
+    if(q < mine.length) throw new Error(`they already have ${mine.length} guest${mine.length === 1 ? '' : 's'}.`);
+    const openKids = me.level < 2 ? mine.filter(d => d.level < MAX_LEVEL) : [];
+    const over = openKids.find(d => kids(d.id).filter(g => g.status !== 'revoked').length > c);
+    if(over) throw new Error(`${over.name} already added more guests than that.`);
+    const prevQ = me.quota, prevC = me.child_quota, prev = openKids.map(d => d.quota);
+    me.quota = q;
+    me.child_quota = c;
+    openKids.forEach(d => { d.quota = c; });
+    if(reservedPlaces(db) > CAPACITY){
+      me.quota = prevQ;
+      me.child_quota = prevC;
+      openKids.forEach((d, i) => { d.quota = prev[i]; });
+      throw new Error('that would go over the capacity of 5000.');
+    }
   }
 };
 
@@ -215,7 +248,8 @@ const realApi = {
   adminList: () => call('admin/list', {admin: 1}),
   adminSeed: rows => call('admin/seed', {method: 'POST', admin: 1, body: {rows}}),
   adminRevoke: id => call('admin/revoke', {method: 'POST', admin: 1, body: {id}}),
-  adminClear: () => call('admin/clear', {method: 'POST', admin: 1})
+  adminClear: () => call('admin/clear', {method: 'POST', admin: 1}),
+  adminSetQuota: (id, quota, child) => call('admin/quota', {method: 'POST', admin: 1, body: child === undefined ? {id, quota} : {id, quota, child_quota: child}})
 };
 const api = MOCK ? mockApi : realApi;
 
@@ -353,14 +387,23 @@ async function adminView(){
   const {rows} = await api.adminList();
   const byParent = {};
   rows.forEach(r => (byParent[r.parent ?? 'root'] ||= []).push(r));
-  const render = (pid, numbered) => (byParent[pid] || []).map((r, i) => `
+  const render = (pid, numbered) => (byParent[pid] || []).map((r, i) => {
+    const canEdit = r.status !== 'revoked' && r.level < MAX_LEVEL;
+    return `
     <li>
       <div class="node ${r.status}">
         ${numbered ? `<span class="num">${i + 1}.</span>` : ''}<span>${esc(r.name)} <span class="dim"><span class="q">${accessLabel(r.access)}</span> · ${esc(r.email)} · ${r.phone ? esc(r.phone) : 'no phone'} · ${r.status}${r.level < MAX_LEVEL ? ` · can invite ${r.quota}${r.level + 1 < MAX_LEVEL ? `, their guests can invite ${r.child_quota}` : ''}` : ''}</span></span>
-        ${r.status !== 'revoked' ? `<button class="btn ghost" data-rv="${r.id}">revoke</button>` : ''}
+        ${canEdit ? `<span class="acts"><button class="btn ghost" type="button" data-edit="${r.id}">edit</button><button class="btn ghost" type="button" data-rv="${r.id}">revoke</button></span>` : (r.status !== 'revoked' ? `<button class="btn ghost" type="button" data-rv="${r.id}">revoke</button>` : '')}
       </div>
+      ${canEdit ? `<div class="quota-edit${r.level + 1 < MAX_LEVEL ? '' : ' one'}" data-panel="${r.id}" hidden>
+        <label>they can add<input type="text" inputmode="numeric" value="${r.quota}" data-q></label>
+        ${r.level + 1 < MAX_LEVEL ? `<label>each guest can add<input type="text" inputmode="numeric" value="${r.child_quota}" data-c></label>` : ''}
+        <button class="btn small" type="button" data-save-quota>save</button>
+        <p class="hint" hidden></p>
+      </div>` : ''}
       ${byParent[r.id] ? `<ul>${render(r.id)}</ul>` : ''}
-    </li>`).join('');
+    </li>`;
+  }).join('');
   const confirmed = rows.filter(r => r.status === 'confirmed').length;
   const reserved = reservedPlaces(rows);
 
@@ -444,6 +487,24 @@ async function adminView(){
     try { await api.adminClear(); adminView(); }
     catch(e){ $('#flash').innerHTML = notice(e.message, true); }
   };
+  const placesInput = v => /^\d+$/.test(String(v).trim()) && +v <= CAPACITY ? +v : null;
+  app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+    const panel = b.closest('li').querySelector(':scope > .quota-edit');
+    panel.hidden = !panel.hidden;
+  });
+  app.querySelectorAll('[data-save-quota]').forEach(b => b.onclick = async () => {
+    const panel = b.closest('.quota-edit');
+    const hint = panel.querySelector('.hint');
+    const show = msg => { hint.hidden = false; hint.textContent = msg; };
+    hint.hidden = true;
+    const quota = placesInput(panel.querySelector('[data-q]').value);
+    const childInput = panel.querySelector('[data-c]');
+    const child = childInput ? placesInput(childInput.value) : undefined;
+    if(quota === null || (childInput && child === null)){ show(`guest numbers must be from 0 to ${CAPACITY}.`); return; }
+    b.disabled = true;
+    try { await api.adminSetQuota(+panel.dataset.panel, quota, child); await adminView(); }
+    catch(e){ show(e.message); b.disabled = false; }
+  });
   app.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => {
     if(confirm('revoke this person and everyone they invited?')){ await api.adminRevoke(+b.dataset.rv); adminView(); }
   });
