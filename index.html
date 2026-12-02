@@ -35,11 +35,11 @@ input.bad{border-style:dashed}
 .list{border-top:1px solid #333;margin:0 0 24px}
 .item{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #333}
 .item span:last-child{color:var(--dim);white-space:nowrap}
-.guest-edit{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:14px 0;border-bottom:1px solid #333}
-.guest-edit span{grid-column:1 / -1}
+.guest-edit{display:grid;grid-template-columns:1fr;gap:8px;align-items:center;padding:14px 0;border-bottom:1px solid #333}
 .guest-edit input{min-width:0;padding:8px 10px}
+.guest-edit .acts{display:flex;gap:8px}
 .guest-edit .hint{grid-column:1 / -1;margin:0}
-@media(min-width:561px){.guest-edit{grid-template-columns:140px 1fr auto}.guest-edit span{grid-column:auto}.guest-edit .hint{grid-column:1 / -1}}
+@media(min-width:561px){.guest-edit{grid-template-columns:140px 1fr auto}.guest-edit .hint{grid-column:1 / -1}}
 .msg{border:1px solid var(--line);padding:14px;margin:0 0 24px;text-transform:none}
 .q{text-transform:none}
 .msg.err{border-style:dashed}
@@ -181,6 +181,15 @@ const mockApi = {
     if(db.some(d => d.id !== child.id && d.status !== 'revoked' && d.email.toLowerCase() === next)) throw new Error('already on the list');
     Object.assign(child, {email: next, token: 't' + (++nextId), status: 'invited', applied_at: null, release_at: null});
   },
+  async removeGuest(token, id){
+    await wait(200);
+    const me = db.find(d => d.token === token && d.status !== 'revoked');
+    if(!me || me.status !== 'confirmed' || me.level >= MAX_LEVEL) throw new Error('you can\'t edit guests.');
+    const child = db.find(d => d.id === id && d.parent === me.id && d.status !== 'revoked');
+    if(!child) throw new Error('this guest is not on your list.');
+    const walk = i => { const row = db.find(d => d.id === i); if(row) row.status = 'revoked'; kids(i).forEach(c => walk(c.id)); };
+    walk(child.id);
+  },
   // GET /api/admin/list   (behind admin auth)
   async adminList(){ await wait(150); return {rows: db.map(d => ({...d})), count: active().length}; },
   // POST /api/admin/seed  {rows:[{name,email,quota,child_quota}]}
@@ -245,6 +254,7 @@ const realApi = {
   confirm: (t, d) => call('confirm', {method: 'POST', token: t, body: d}),
   addGuests: (t, g) => call('guests', {method: 'POST', token: t, body: {guests: g}}),
   editGuest: (t, id, email) => call('guest-email', {method: 'POST', token: t, body: {id, email}}),
+  removeGuest: (t, id) => call('guest-remove', {method: 'POST', token: t, body: {id}}),
   adminList: () => call('admin/list', {admin: 1}),
   adminSeed: rows => call('admin/seed', {method: 'POST', admin: 1, body: {rows}}),
   adminRevoke: id => call('admin/revoke', {method: 'POST', admin: 1, body: {id}}),
@@ -322,7 +332,7 @@ async function guestView(token){
     ${canAdd ? `
     <h2>your guests</h2>
     <p class="dim">adding guests is optional. you can add ${me.quota} ${me.quota === 1 ? 'guest' : 'guests'} in total. ${me.level + 1 < MAX_LEVEL && me.child_quota > 0 ? `each of them can add ${me.child_quota === 1 ? '1 guest' : me.child_quota + ' guests'}.` : `they can't add guests of their own.`}</p>
-    ${children.length ? `<div class="list">${children.map(c => `<div class="guest-edit"><span>${esc(c.name)}</span><input type="email" value="${esc(c.email)}" aria-label="email for ${esc(c.name)}" data-email="${c.id}"><button class="btn small" type="button" data-save="${c.id}">save</button><p class="hint" hidden></p></div>`).join('')}</div><p class="dim">save sends a new invite. the old link stops working.</p>` : ''}
+    ${children.length ? `<div class="list">${children.map(c => `<div class="guest-edit"><span>${esc(c.name)}</span><input type="email" value="${esc(c.email)}" aria-label="email for ${esc(c.name)}" data-email="${c.id}"><span class="acts"><button class="btn small" type="button" data-save="${c.id}">save</button><button class="btn ghost" type="button" data-del="${c.id}">delete</button></span><p class="hint" hidden></p></div>`).join('')}</div><p class="dim">save sends a new invite. the old link stops working. delete takes them off your list.</p>` : ''}
     ${confirmed && remaining > 0 ? `
       <div id="rows"></div>
       <p class="dim">${remaining} left</p>
@@ -345,6 +355,22 @@ async function guestView(token){
       btn.disabled = true;
       try { await api.editGuest(token, +btn.dataset.save, email); await guestView(token); }
       catch(e){ showErr(/already on the list/i.test(e.message) ? 'already on the list' : e.message); btn.disabled = false; }
+    };
+  });
+
+  app.querySelectorAll('[data-del]').forEach(btn => {
+    btn.onclick = async () => {
+      const row = btn.closest('.guest-edit');
+      const hint = row.querySelector('.hint');
+      const nested = me.level + 1 < MAX_LEVEL && me.child_quota > 0;
+      const ask = nested
+        ? 'delete this guest and anyone they invited? their links will stop working.'
+        : 'delete this guest? their link will stop working.';
+      if(!confirm(ask)) return;
+      hint.hidden = true;
+      btn.disabled = true;
+      try { await api.removeGuest(token, +btn.dataset.del); await guestView(token); }
+      catch(e){ hint.hidden = false; hint.textContent = e.message; btn.disabled = false; }
     };
   });
 
