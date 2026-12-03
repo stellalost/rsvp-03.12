@@ -86,6 +86,8 @@ input.bad{border-style:dashed}
 ---------------------------------------------------------------- */
 const MOCK = location.protocol === 'file:' || location.search.includes('mock');
 const CAPACITY = 5000;
+const LIST_CLOSED = true;
+const LIST_FULL = 'the list is now full and new submissions can\'t be accepted.';
 const MAX_LEVEL = 3;          // level 1 = first wave, level 3 can't add guests
 const DEFAULT_QUOTA = 3;      // how many guests a first-wave person can add
 const DEFAULT_CHILD_QUOTA = 3; // how many guests each of those people can add
@@ -131,17 +133,18 @@ const mockApi = {
     if(!me) throw new Error('this link is not valid or has been cancelled.');
     const due = me.release_at && new Date(me.release_at) <= new Date();
     const released = me.status === 'confirmed' ? due || !me.release_at : me.status === 'applied' && !!due;
-    if(!released) return {me:{name:me.name, email:me.email, status:me.status}, children:[], remaining:0, released:false};
+    if(!released) return {me:{name:me.name, email:me.email, status:me.status}, children:[], remaining:0, released:false, closed: LIST_CLOSED};
     if(me.status === 'applied') me.status = 'confirmed';
     const children = kids(me.id).filter(c => c.status !== 'revoked');
     const canAdd = me.level < MAX_LEVEL && me.status === 'confirmed';
-    return {me, children, remaining: canAdd ? Math.max(0, me.quota - children.length) : 0, released:true, capacityLeft: CAPACITY - reservedPlaces(db)};
+    return {me, children, remaining: canAdd ? Math.max(0, me.quota - children.length) : 0, released:true, closed: LIST_CLOSED, capacityLeft: CAPACITY - reservedPlaces(db)};
   },
   async apply(token, data){
     await wait(250);
     const me = db.find(d => d.token === token && d.status !== 'revoked');
     if(!me) throw new Error('this link is not valid or has been cancelled.');
     if(me.status !== 'invited') return;
+    if(LIST_CLOSED) throw new Error(LIST_FULL);
     Object.assign(me, {name:data.name, status:'confirmed', applied_at:new Date().toISOString(), release_at:new Date(Date.now()+hours).toISOString()});
   },
   // POST /api/confirm  {token, name, phone}
@@ -158,6 +161,7 @@ const mockApi = {
   // server must do this in ONE transaction: check quota, level, capacity, duplicate emails
   async addGuests(token, guests){
     await wait(300);
+    if(LIST_CLOSED) throw new Error(LIST_FULL);
     const me = db.find(d => d.token === token);
     const used = kids(me.id).filter(c => c.status !== 'revoked').length;
     if(me.level >= MAX_LEVEL) throw new Error('you can\'t add guests.');
@@ -171,6 +175,7 @@ const mockApi = {
   },
   async editGuest(token, id, email){
     await wait(200);
+    if(LIST_CLOSED) throw new Error(LIST_FULL);
     const me = db.find(d => d.token === token && d.status !== 'revoked');
     if(!me || me.status !== 'confirmed' || me.level >= MAX_LEVEL) throw new Error('you can\'t edit guests.');
     const child = db.find(d => d.id === id && d.parent === me.id && d.status !== 'revoked');
@@ -295,15 +300,28 @@ async function guestView(token){
       <h2>your name</h2>
       <div class="field"><label for="n">name</label><input id="n" value="${esc(me.name)}" autocomplete="name"></div>
       <div class="field"><label for="e">email</label><input id="e" value="${esc(me.email)}" readonly></div>
-      <p class="right"><button class="btn" id="apply">confirm</button></p>`;
+      <p class="right"><button class="btn" id="apply">confirm</button></p>
+      <p class="hint right" id="apply-err" hidden></p>`;
     const flash = (t, err) => { $('#flash').innerHTML = notice(t, err); window.scrollTo({top:0,behavior:'smooth'}); };
     $('#apply').onclick = async () => {
+      if(data.closed){
+        $('#apply').disabled = true;
+        $('#apply-err').hidden = false;
+        $('#apply-err').textContent = LIST_FULL;
+        return;
+      }
       const name = $('#n').value.trim();
       if(!name){ flash('enter your name.', true); return; }
       $('#apply').disabled = true;
       for(let attempt = 0; attempt < 80; attempt++){
         try { await api.apply(token, {name}); await guestView(token); return; }
         catch(e){
+          if(e.message === LIST_FULL){
+            $('#apply').disabled = true;
+            $('#apply-err').hidden = false;
+            $('#apply-err').textContent = LIST_FULL;
+            return;
+          }
           if(e.message !== 'busy' || attempt === 79){
             flash(e.message === 'busy' ? 'something went wrong. try again.' : e.message, true);
             $('#apply').disabled = false;
@@ -348,13 +366,23 @@ async function guestView(token){
     const showErr = msg => { input.classList.add('bad'); hint.hidden = false; hint.textContent = msg; };
     input.oninput = () => { input.classList.remove('bad'); hint.hidden = true; };
     btn.onclick = async () => {
+      if(data.closed){
+        btn.disabled = true;
+        hint.hidden = false;
+        hint.textContent = LIST_FULL;
+        return;
+      }
       input.classList.remove('bad');
       hint.hidden = true;
       const email = input.value.trim();
       if(!/^\S+@\S+\.\S+$/.test(email)){ showErr('enter a valid email.'); return; }
       btn.disabled = true;
       try { await api.editGuest(token, +btn.dataset.save, email); await guestView(token); }
-      catch(e){ showErr(/already on the list/i.test(e.message) ? 'already on the list' : e.message); btn.disabled = false; }
+      catch(e){
+        if(e.message === LIST_FULL){ hint.hidden = false; hint.textContent = LIST_FULL; return; }
+        showErr(/already on the list/i.test(e.message) ? 'already on the list' : e.message);
+        btn.disabled = false;
+      }
     };
   });
 
@@ -392,6 +420,12 @@ async function guestView(token){
     $('#gn').oninput = clearErr;
     $('#ge').oninput = clearErr;
     $('#invite').onclick = async () => {
+      if(data.closed){
+        $('#invite').disabled = true;
+        $('#guest-err').hidden = false;
+        $('#guest-err').textContent = LIST_FULL;
+        return;
+      }
       clearErr();
       const name = $('#gn').value.trim(), email = $('#ge').value.trim();
       if(!name){ showErr($('#gn'), 'enter a name.'); return; }
@@ -400,6 +434,12 @@ async function guestView(token){
       $('#invite').disabled = true;
       try { await api.addGuests(token, [{name, email}]); await guestView(token); }
       catch(e){
+        if(e.message === LIST_FULL){
+          $('#invite').disabled = true;
+          $('#guest-err').hidden = false;
+          $('#guest-err').textContent = LIST_FULL;
+          return;
+        }
         showErr($('#ge'), /already on the list/i.test(e.message) ? 'already on the list' : e.message);
         $('#invite').disabled = false;
       }

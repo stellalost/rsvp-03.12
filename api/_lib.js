@@ -10,6 +10,8 @@ export const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 export const bearer = (req) => (req.headers.authorization || '').replace(/^Bearer /, '').trim();
 export const emailOk = (e) => /^\S+@\S+\.\S+$/.test(e) && e.length < 255;
 export const RELEASE_MS = 15 * 60 * 1000;
+export const LIST_CLOSED = true;
+export const LIST_FULL = 'the list is now full and new submissions can\'t be accepted.';
 
 export function isAdmin(req) {
   const secret = process.env.ADMIN_SECRET;
@@ -118,7 +120,7 @@ function inviteMessage({ to, name, token, access, quota, level }) {
     queue,
     ''
   ];
-  if (canInvite) lines.push('add your guests', link, '');
+  lines.push(canInvite ? 'add your guests' : 'enter', link, '');
   lines.push('missed you.', '', 'see you soon.', '', 'lost', '', 'note on our preview night:', '', note);
   const html = [
     para(`hi ${safeName}`),
@@ -128,7 +130,7 @@ function inviteMessage({ to, name, token, access, quota, level }) {
     para('we will reveal the address on 03.12 at 12pm'),
     para(queue)
   ];
-  if (canInvite) html.push(button(link, 'add your guests'));
+  html.push(button(link, canInvite ? 'add your guests' : 'enter'));
   html.push(
     para('missed you.'),
     para('see you soon.'),

@@ -1,4 +1,4 @@
-import { db, hash, bearer, guard, sendConfirmPair, isBusy, RELEASE_MS } from './_lib.js';
+import { db, hash, bearer, guard, sendConfirmPair, isBusy, RELEASE_MS, LIST_CLOSED, LIST_FULL } from './_lib.js';
 
 export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
@@ -9,6 +9,7 @@ export default async function handler(req, res) {
   const { data: existing } = await db.from('invites').select('id,status').eq('token_hash', hash(token)).neq('status', 'revoked').maybeSingle();
   if (!existing) return res.status(404).json({ error: 'this link is not valid or has been cancelled.' });
   if (existing.status !== 'invited') return res.json({ ok: true });
+  if (LIST_CLOSED) return res.status(403).json({ error: LIST_FULL });
 
   const releaseAt = new Date(Date.now() + RELEASE_MS).toISOString();
   const { data, error } = await db.from('invites')

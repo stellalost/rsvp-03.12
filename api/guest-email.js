@@ -1,7 +1,8 @@
-import { db, hash, newToken, bearer, emailOk, guard, sendMany, cancelScheduled } from './_lib.js';
+import { db, hash, newToken, bearer, emailOk, guard, sendMany, cancelScheduled, LIST_CLOSED, LIST_FULL } from './_lib.js';
 
 export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
+  if (LIST_CLOSED) return res.status(403).json({ error: LIST_FULL });
   const token = bearer(req);
   const id = Number(req.body?.id);
   const email = String(req.body?.email || '').trim().toLowerCase();
