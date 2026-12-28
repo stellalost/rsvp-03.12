@@ -90,11 +90,11 @@ function applyMessage({ to, name, token, paymentRequired }) {
   return {
     from: process.env.MAIL_FROM,
     to,
-    subject: 'lost preview night',
-    text: `hi ${shown}\n\nyou are invited to the lost preview night on 31.12${paymentText}\n\nplease fill in the form by 30.12 at 12pm\n\nenter\n${link}\n\nyou will be the first\n\nlost`,
+    subject: 'lost nye party',
+    text: `hi ${shown}\n\nyou are invited to the lost nye party on 31.12${paymentText}\n\nplease fill in the form by 30.12 at 12pm\n\nenter\n${link}\n\nyou will be the first\n\nlost`,
     html: layout([
       para(`hi ${safeName}`),
-      para('you are invited to the lost preview night on 31.12'),
+      para('you are invited to the lost nye party on 31.12'),
       paymentHtml,
       para('please fill in the form by 30.12 at 12pm'),
       button(link, 'enter'),
@@ -109,11 +109,11 @@ function ackMessage({ to, name }) {
   return {
     from: process.env.MAIL_FROM,
     to,
-    subject: 'lost preview night reply',
-    text: `hi ${shown}\n\nwe have received your reply for lost preview night\n\nyou will be notified shortly with next steps\n\n31.12\n\nlost`,
+    subject: 'lost nye party reply',
+    text: `hi ${shown}\n\nwe have received your reply for lost nye party\n\nyou will be notified shortly with next steps\n\n31.12\n\nlost`,
     html: layout([
       para(`hi ${esc(shown)}`),
-      para('we have received your reply for lost preview night'),
+      para('we have received your reply for lost nye party'),
       para('you will be notified shortly with next steps'),
       para('31.12'),
       para('lost', true)
@@ -129,8 +129,8 @@ function inviteMessage({ to, name, token, access, quota, level }) {
   const letter = { vvip: 'A', vip: 'B', standard: 'C' }[tier] || 'C';
   const canInvite = Number(level) < 3 && Number(quota) > 0;
   const confirmed = tier === 'standard'
-    ? 'your place at lost preview night has been confirmed'
-    : 'your place at lost preview night 31.12 has been confirmed';
+    ? 'your place at lost nye party has been confirmed'
+    : 'your place at lost nye party 31.12 has been confirmed';
   const queue = `on arrival, please join queue ${letter}`;
   const note = 'this evening is designed to help test our systems. prompt arrival is important. you will be the first to enter lost 02. your participation for this evening helps to prepare for opening night.';
   const lines = [
@@ -148,7 +148,7 @@ function inviteMessage({ to, name, token, access, quota, level }) {
     ''
   ];
   lines.push(canInvite ? 'add your guests' : 'enter', link, '');
-  lines.push('missed you.', '', 'see you soon.', '', 'lost', '', 'note on our preview night:', '', note);
+  lines.push('missed you.', '', 'see you soon.', '', 'lost', '', 'note on our nye party:', '', note);
   const html = [
     para(`hi ${safeName}`),
     para(confirmed),
@@ -162,7 +162,7 @@ function inviteMessage({ to, name, token, access, quota, level }) {
     para('missed you.'),
     para('see you soon.'),
     para('lost'),
-    para('note on our preview night:', false, 36),
+    para('note on our nye party:', false, 36),
     para(note, true)
   );
   return {
