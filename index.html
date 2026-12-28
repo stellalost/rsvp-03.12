@@ -134,7 +134,7 @@ const mockApi = {
     if(!me) throw new Error('this link is not valid or has been cancelled.');
     const due = me.release_at && new Date(me.release_at) <= new Date();
     const released = me.status === 'confirmed' ? due || !me.release_at : me.status === 'applied' && !!due;
-    if(!released) return {me:{name:me.name, email:me.email, phone:me.phone, status:me.status, payment_required:!!me.payment_required, paid:!!me.paid_at}, children:[], remaining:0, released:false, closed: LIST_CLOSED};
+    if(!released) return {me:{name:me.name, email:me.email, status:me.status, payment_required:!!me.payment_required, paid:!!me.paid_at}, children:[], remaining:0, released:false, closed: LIST_CLOSED};
     if(me.status === 'applied') me.status = 'confirmed';
     me.paid = !!me.paid_at;
     const children = kids(me.id).filter(c => c.status !== 'revoked').map(c => ({...c, paid:!!c.paid_at}));
@@ -147,9 +147,9 @@ const mockApi = {
     if(!me) throw new Error('this link is not valid or has been cancelled.');
     if(me.status !== 'invited') return;
     if(LIST_CLOSED) throw new Error(LIST_FULL);
-    Object.assign(me, {name:data.name, phone:data.phone, status:'confirmed', applied_at:new Date().toISOString(), release_at:new Date(Date.now()+hours).toISOString(), paid_at:me.payment_required ? new Date().toISOString() : me.paid_at});
+    Object.assign(me, {name:data.name, status:'confirmed', applied_at:new Date().toISOString(), release_at:new Date(Date.now()+hours).toISOString(), paid_at:me.payment_required ? new Date().toISOString() : me.paid_at});
   },
-  // POST /api/confirm  {token, name, phone}
+  // POST /api/confirm  {token, name}
   async confirm(token, data){
     await wait(250);
     const me = db.find(d => d.token === token && d.status !== 'revoked');
@@ -157,7 +157,7 @@ const mockApi = {
     const due = me.release_at && new Date(me.release_at) <= new Date();
     const open = me.status === 'confirmed' ? due || !me.release_at : me.status === 'applied' && !!due;
     if(!open) throw new Error(me.status === 'invited' ? 'confirm your name first.' : 'we have received your request and will get back to you.');
-    Object.assign(me, {name: data.name, phone: data.phone, status: 'confirmed'});
+    Object.assign(me, {name: data.name, status: 'confirmed'});
   },
   // POST /api/guests  {token, guests:[{name,email}]}
   // server must do this in ONE transaction: check quota, level, capacity, duplicate emails
@@ -319,7 +319,6 @@ async function guestView(token, paymentAttempts = 0){
       <h2>your details</h2>
       <div class="field"><label for="n">name</label><input id="n" value="${esc(me.name)}" autocomplete="name"></div>
       <div class="field"><label for="e">email</label><input id="e" value="${esc(me.email)}" readonly></div>
-      <div class="field"><label for="p">phone</label><input id="p" value="${esc(me.phone || '')}" autocomplete="tel" inputmode="tel"></div>
       <p class="right"><button class="btn" id="apply">${me.payment_required ? `continue to payment — ${PAYMENT_AMOUNT}` : 'confirm'}</button></p>
       <p class="hint right" id="apply-err" hidden></p>`;
     const flash = (t, err) => { $('#flash').innerHTML = notice(t, err); window.scrollTo({top:0,behavior:'smooth'}); };
@@ -330,12 +329,12 @@ async function guestView(token, paymentAttempts = 0){
         $('#apply-err').textContent = LIST_FULL;
         return;
       }
-      const name = $('#n').value.trim(), phone = $('#p').value.trim();
-      if(!name || phone.replace(/\D/g, '').length < 7){ flash('enter your name and a valid phone number.', true); return; }
+      const name = $('#n').value.trim();
+      if(!name){ flash('enter your name.', true); return; }
       $('#apply').disabled = true;
       for(let attempt = 0; attempt < 80; attempt++){
         try {
-          const result = await api.apply(token, {name, phone});
+          const result = await api.apply(token, {name});
           if(result?.checkoutUrl){ sessionStorage.setItem('payment-token', token); location.assign(result.checkoutUrl); return; }
           await guestView(token);
           return;

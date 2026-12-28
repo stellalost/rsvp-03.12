@@ -52,9 +52,8 @@ export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
   const token = bearer(req);
   const name = String(req.body?.name || '').trim().slice(0, 100);
-  const phone = String(req.body?.phone || '').trim().slice(0, 30);
-  if (!token || !name || phone.replace(/\D/g, '').length < 7) {
-    return res.status(400).json({ error: 'enter your name and a valid phone number.' });
+  if (!token || !name) {
+    return res.status(400).json({ error: 'enter your name.' });
   }
 
   const { data: existing } = await db.from('invites')
@@ -67,7 +66,6 @@ export default async function handler(req, res) {
   if (existing.payment_required && !existing.paid_at) {
     const { data, error } = await db.from('invites').update({
       name,
-      phone,
       status: 'applied',
       applied_at: existing.status === 'invited' ? new Date().toISOString() : undefined,
       token_ciphertext: sealToken(token)
@@ -85,7 +83,7 @@ export default async function handler(req, res) {
   const releaseAt = new Date(Date.now() + RELEASE_MS).toISOString();
   const previousStatus = existing.status;
   const { data, error } = await db.from('invites')
-    .update({ name, phone, status: 'confirmed', applied_at: new Date().toISOString(), release_at: releaseAt })
+    .update({ name, status: 'confirmed', applied_at: new Date().toISOString(), release_at: releaseAt })
     .eq('id', existing.id).in('status', ['invited', 'applied'])
     .select('id,email,access,quota,level').maybeSingle();
   if (error || !data) return res.status(409).json({ error: 'we have already received your request.' });
