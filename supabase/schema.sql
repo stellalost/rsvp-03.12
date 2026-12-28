@@ -14,6 +14,14 @@ create table if not exists invites (
   applied_at timestamptz,
   release_at timestamptz,
   release_email_id text,
+  payment_required boolean not null default false,
+  descendants_payment_required boolean not null default false,
+  stripe_checkout_session_id text unique,
+  stripe_payment_intent_id text unique,
+  payment_amount int,
+  payment_currency text,
+  paid_at timestamptz,
+  token_ciphertext text,
   created_at timestamptz not null default now()
 );
 alter table invites add column if not exists child_quota int not null default 3;
@@ -22,6 +30,16 @@ alter table invites add column if not exists child_access text not null default 
 alter table invites add column if not exists applied_at timestamptz;
 alter table invites add column if not exists release_at timestamptz;
 alter table invites add column if not exists release_email_id text;
+alter table invites add column if not exists payment_required boolean not null default false;
+alter table invites add column if not exists descendants_payment_required boolean not null default false;
+alter table invites add column if not exists stripe_checkout_session_id text;
+alter table invites add column if not exists stripe_payment_intent_id text;
+alter table invites add column if not exists payment_amount int;
+alter table invites add column if not exists payment_currency text;
+alter table invites add column if not exists paid_at timestamptz;
+alter table invites add column if not exists token_ciphertext text;
+create unique index if not exists invites_checkout_session on invites (stripe_checkout_session_id) where stripe_checkout_session_id is not null;
+create unique index if not exists invites_payment_intent on invites (stripe_payment_intent_id) where stripe_payment_intent_id is not null;
 do $$
 declare c name;
 begin
@@ -81,8 +99,9 @@ begin
   if used + n > me.quota then raise exception 'that is more guests than you have left.'; end if;
   if reserved_places() > 5000 then raise exception 'the guest list is full.'; end if;
   return query
-    insert into invites (parent_id, name, email, level, quota, child_quota, access, child_access, token_hash)
-    select me.id, g->>'name', lower(g->>'email'), me.level + 1, me.child_quota, 0, me.access, me.access, g->>'token_hash'
+    insert into invites (parent_id, name, email, level, quota, child_quota, access, child_access, payment_required, descendants_payment_required, token_hash)
+    select me.id, g->>'name', lower(g->>'email'), me.level + 1, me.child_quota, 0, me.access, me.access,
+      me.descendants_payment_required, me.descendants_payment_required, g->>'token_hash'
     from jsonb_array_elements(p_guests) g
     returning *;
 end $$;
@@ -104,10 +123,12 @@ begin
   );
   if reserved_places() + incoming > 5000 then raise exception 'that would go over the capacity of 5000.'; end if;
   return query
-    insert into invites (name, email, level, quota, child_quota, access, child_access, token_hash)
+    insert into invites (name, email, level, quota, child_quota, access, child_access, payment_required, descendants_payment_required, token_hash)
     select r->>'name', lower(r->>'email'), 1, coalesce((r->>'quota')::int, 3), coalesce((r->>'child_quota')::int, 3),
       coalesce(nullif(lower(r->>'access'), ''), 'standard'),
       coalesce(nullif(lower(r->>'access'), ''), 'standard'),
+      coalesce((r->>'payment_required')::boolean, false),
+      coalesce((r->>'descendants_payment_required')::boolean, false),
       r->>'token_hash'
     from jsonb_array_elements(p_rows) r
     on conflict (lower(email)) where status <> 'revoked' do nothing

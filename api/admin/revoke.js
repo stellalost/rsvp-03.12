@@ -1,4 +1,4 @@
-import { db, guard, cancelScheduled } from '../_lib.js';
+import { db, guard, cancelScheduled, expireCheckouts } from '../_lib.js';
 
 function branchIds(rows, root) {
   const ids = new Set([root]);
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   if (!guard(req, res, 'POST', true)) return;
   const id = parseInt(req.body?.id, 10);
   if (!id) return res.status(400).json({ error: 'missing id.' });
-  const { data: rows, error: readError } = await db.from('invites').select('id,parent_id,release_email_id,release_at,status').limit(5000);
+  const { data: rows, error: readError } = await db.from('invites').select('id,parent_id,release_email_id,release_at,status,stripe_checkout_session_id,paid_at').limit(5000);
   if (readError) return res.status(500).json({ error: readError.message });
   const ids = branchIds(rows || [], id);
   const now = Date.now();
@@ -28,6 +28,9 @@ export default async function handler(req, res) {
     .map((r) => r.release_email_id);
   const { error } = await db.rpc('revoke_branch', { p_id: id });
   if (error) return res.status(500).json({ error: error.message });
-  await cancelScheduled(pending);
+  await Promise.all([
+    cancelScheduled(pending),
+    expireCheckouts((rows || []).filter((r) => ids.has(r.id) && !r.paid_at).map((r) => r.stripe_checkout_session_id))
+  ]);
   res.json({ ok: true });
 }

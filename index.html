@@ -16,7 +16,7 @@ h2{font-size:15px;font-weight:400;margin:0;padding:28px 0 20px;border-top:1px so
 p{margin:0 0 20px}
 .dim{color:var(--dim)}
 label{display:block;margin:0 0 6px;color:var(--dim)}
-input,textarea{width:100%;background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:0;padding:12px 14px;font:inherit;text-transform:none}
+input,textarea,select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:0;padding:12px 14px;font:inherit;text-transform:none}
 input[readonly]{color:var(--dim);border-color:#444}
 input:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 .field{margin:0 0 20px}
@@ -86,11 +86,12 @@ input.bad{border-style:dashed}
 ---------------------------------------------------------------- */
 const MOCK = location.protocol === 'file:' || location.search.includes('mock');
 const CAPACITY = 5000;
-const LIST_CLOSED = true;
+const LIST_CLOSED = false;
 const LIST_FULL = 'the list is now full and new submissions can\'t be accepted.';
 const MAX_LEVEL = 3;          // level 1 = first wave, level 3 can't add guests
 const DEFAULT_QUOTA = 3;      // how many guests a first-wave person can add
 const DEFAULT_CHILD_QUOTA = 3; // how many guests each of those people can add
+const PAYMENT_AMOUNT = '£25';
 const ACCESS_CODE = {a:'vvip', vvip:'vvip', b:'vip', vip:'vip', c:'standard', standard:'standard'};
 const accessLabel = v => ({vvip:'A', vip:'B', standard:'C'}[(v || 'standard').toLowerCase()] || 'C');
 const accessOf = (v, fallback = 'standard') => {
@@ -133,9 +134,10 @@ const mockApi = {
     if(!me) throw new Error('this link is not valid or has been cancelled.');
     const due = me.release_at && new Date(me.release_at) <= new Date();
     const released = me.status === 'confirmed' ? due || !me.release_at : me.status === 'applied' && !!due;
-    if(!released) return {me:{name:me.name, email:me.email, status:me.status}, children:[], remaining:0, released:false, closed: LIST_CLOSED};
+    if(!released) return {me:{name:me.name, email:me.email, phone:me.phone, status:me.status, payment_required:!!me.payment_required, paid:!!me.paid_at}, children:[], remaining:0, released:false, closed: LIST_CLOSED};
     if(me.status === 'applied') me.status = 'confirmed';
-    const children = kids(me.id).filter(c => c.status !== 'revoked');
+    me.paid = !!me.paid_at;
+    const children = kids(me.id).filter(c => c.status !== 'revoked').map(c => ({...c, paid:!!c.paid_at}));
     const canAdd = me.level < MAX_LEVEL && me.status === 'confirmed';
     return {me, children, remaining: canAdd ? Math.max(0, me.quota - children.length) : 0, released:true, closed: LIST_CLOSED, capacityLeft: CAPACITY - reservedPlaces(db)};
   },
@@ -145,7 +147,7 @@ const mockApi = {
     if(!me) throw new Error('this link is not valid or has been cancelled.');
     if(me.status !== 'invited') return;
     if(LIST_CLOSED) throw new Error(LIST_FULL);
-    Object.assign(me, {name:data.name, status:'confirmed', applied_at:new Date().toISOString(), release_at:new Date(Date.now()+hours).toISOString()});
+    Object.assign(me, {name:data.name, phone:data.phone, status:'confirmed', applied_at:new Date().toISOString(), release_at:new Date(Date.now()+hours).toISOString(), paid_at:me.payment_required ? new Date().toISOString() : me.paid_at});
   },
   // POST /api/confirm  {token, name, phone}
   async confirm(token, data){
@@ -171,7 +173,7 @@ const mockApi = {
       if(db.some(d => d.email.toLowerCase() === g.email.toLowerCase() && d.status !== 'revoked'))
         throw new Error('already on the list');
     }
-    guests.forEach(g => db.push({id:nextId++,parent:me.id,name:g.name,email:g.email,phone:'',status:'invited',level:me.level+1,quota:me.child_quota || 0,child_quota:0,access:me.access || 'standard',child_access:me.access || 'standard',token:'t'+nextId}));
+    guests.forEach(g => db.push({id:nextId++,parent:me.id,name:g.name,email:g.email,phone:'',status:'invited',level:me.level+1,quota:me.child_quota || 0,child_quota:0,access:me.access || 'standard',child_access:me.access || 'standard',payment_required:!!me.descendants_payment_required,descendants_payment_required:!!me.descendants_payment_required,token:'t'+nextId}));
   },
   async editGuest(token, id, email){
     await wait(200);
@@ -204,7 +206,7 @@ const mockApi = {
     if(dupes.length) throw new Error(dupes.map(r => r.email).join(', ') + ' already on the list.');
     if(reservedPlaces(db) + rows.reduce((n, r) => n + treeSize(r.quota, r.child_quota), 0) > CAPACITY)
       throw new Error('that would go over the capacity of 5000.');
-    rows.forEach(r => db.push({id:nextId++,parent:null,name:r.name,email:r.email,phone:'',status:'invited',level:1,quota:r.quota,child_quota:r.child_quota,access:r.access,child_access:r.access,token:'t'+nextId}));
+    rows.forEach(r => db.push({id:nextId++,parent:null,name:r.name,email:r.email,phone:'',status:'invited',level:1,quota:r.quota,child_quota:r.child_quota,access:r.access,child_access:r.access,payment_required:!!r.payment_required,descendants_payment_required:!!r.descendants_payment_required,token:'t'+nextId}));
     return {added: rows.length, skipped: 0};
   },
   async adminClear(){ await wait(150); db.splice(0, db.length); },
@@ -213,6 +215,13 @@ const mockApi = {
     await wait(150);
     const walk = i => { db.find(d => d.id === i).status = 'revoked'; kids(i).forEach(c => walk(c.id)); };
     walk(id);
+  },
+  async adminSetPayment(id, paymentRequired, descendantsPaymentRequired){
+    await wait(100);
+    const me = db.find(d => d.id === id && d.status !== 'revoked');
+    if(!me) throw new Error('this person is not on the list.');
+    me.payment_required = paymentRequired;
+    me.descendants_payment_required = descendantsPaymentRequired;
   },
   async adminSetQuota(id, quota, childQuota){
     await wait(150);
@@ -264,7 +273,8 @@ const realApi = {
   adminSeed: rows => call('admin/seed', {method: 'POST', admin: 1, body: {rows}}),
   adminRevoke: id => call('admin/revoke', {method: 'POST', admin: 1, body: {id}}),
   adminClear: () => call('admin/clear', {method: 'POST', admin: 1}),
-  adminSetQuota: (id, quota, child) => call('admin/quota', {method: 'POST', admin: 1, body: child === undefined ? {id, quota} : {id, quota, child_quota: child}})
+  adminSetQuota: (id, quota, child) => call('admin/quota', {method: 'POST', admin: 1, body: child === undefined ? {id, quota} : {id, quota, child_quota: child}}),
+  adminSetPayment: (id, paymentRequired, descendantsPaymentRequired) => call('admin/payment', {method: 'POST', admin: 1, body: {id, payment_required:paymentRequired, descendants_payment_required:descendantsPaymentRequired}})
 };
 const api = MOCK ? mockApi : realApi;
 
@@ -275,14 +285,21 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const notice = (t, err) => `<div class="msg ${err ? 'err' : ''}" role="status">${esc(t)}</div>`;
 
 /* ---------- guest view ---------- */
-async function guestView(token){
+async function guestView(token, paymentAttempts = 0){
   app.innerHTML = '<p class="sub dim">loading...</p>';
   let data;
   try { data = await api.getInvite(token); }
   catch(e){ app.innerHTML = `<p class="sub">lost</p>${notice(e.message, true)}<p class="dim">if you think this is a mistake, reply to the email you received.</p>`; return; }
   const {me, children, remaining, released} = data;
   if(!released){
-    if(me.status === 'applied' || me.status === 'confirmed'){
+    const paymentReturn = new URLSearchParams(location.hash.slice(1)).get('payment');
+    const needsPayment = me.status === 'applied' && me.payment_required && !me.paid;
+    if(needsPayment && paymentReturn === 'success' && paymentAttempts < 15){
+      app.innerHTML = '<p class="sub">lost</p><p>confirming your payment...</p>';
+      setTimeout(() => guestView(token, paymentAttempts + 1), 2000);
+      return;
+    }
+    if(me.status === 'confirmed' && !needsPayment){
       app.innerHTML = `
         <p class="sub">lost</p>
         <p>hi ${esc(me.name)},</p>
@@ -296,26 +313,33 @@ async function guestView(token){
       <p>hi ${esc(me.name)},</p>
       <p>you have been invited to the lost preview night.</p>
       <p>03.12.26</p>
+      ${me.payment_required ? `<p>your place requires a non-refundable ${PAYMENT_AMOUNT} payment after you enter your details.</p>` : ''}
+      ${paymentReturn === 'cancelled' ? notice('payment was cancelled. your place is not confirmed.', true) : ''}
       <div id="flash"></div>
-      <h2>your name</h2>
+      <h2>your details</h2>
       <div class="field"><label for="n">name</label><input id="n" value="${esc(me.name)}" autocomplete="name"></div>
       <div class="field"><label for="e">email</label><input id="e" value="${esc(me.email)}" readonly></div>
-      <p class="right"><button class="btn" id="apply">confirm</button></p>
+      <div class="field"><label for="p">phone</label><input id="p" value="${esc(me.phone || '')}" autocomplete="tel" inputmode="tel"></div>
+      <p class="right"><button class="btn" id="apply">${me.payment_required ? `continue to payment — ${PAYMENT_AMOUNT}` : 'confirm'}</button></p>
       <p class="hint right" id="apply-err" hidden></p>`;
     const flash = (t, err) => { $('#flash').innerHTML = notice(t, err); window.scrollTo({top:0,behavior:'smooth'}); };
     $('#apply').onclick = async () => {
-      if(data.closed){
+      if(data.closed && me.status === 'invited'){
         $('#apply').disabled = true;
         $('#apply-err').hidden = false;
         $('#apply-err').textContent = LIST_FULL;
         return;
       }
-      const name = $('#n').value.trim();
-      if(!name){ flash('enter your name.', true); return; }
+      const name = $('#n').value.trim(), phone = $('#p').value.trim();
+      if(!name || phone.replace(/\D/g, '').length < 7){ flash('enter your name and a valid phone number.', true); return; }
       $('#apply').disabled = true;
       for(let attempt = 0; attempt < 80; attempt++){
-        try { await api.apply(token, {name}); await guestView(token); return; }
-        catch(e){
+        try {
+          const result = await api.apply(token, {name, phone});
+          if(result?.checkoutUrl){ sessionStorage.setItem('payment-token', token); location.assign(result.checkoutUrl); return; }
+          await guestView(token);
+          return;
+        } catch(e){
           if(e.message === LIST_FULL){
             $('#apply').disabled = true;
             $('#apply-err').hidden = false;
@@ -349,8 +373,8 @@ async function guestView(token){
 
     ${canAdd ? `
     <h2>your guests</h2>
-    <p class="dim">adding guests is optional. you can add ${me.quota} ${me.quota === 1 ? 'guest' : 'guests'} in total. ${me.level + 1 < MAX_LEVEL && me.child_quota > 0 ? `each of them can add ${me.child_quota === 1 ? '1 guest' : me.child_quota + ' guests'}.` : `they can't add guests of their own.`}</p>
-    ${children.length ? `<div class="list">${children.map(c => `<div class="guest-edit"><span>${esc(c.name)}</span><input type="email" value="${esc(c.email)}" aria-label="email for ${esc(c.name)}" data-email="${c.id}"><span class="acts"><button class="btn small" type="button" data-save="${c.id}">save</button><button class="btn ghost" type="button" data-del="${c.id}">delete</button></span><p class="hint" hidden></p></div>`).join('')}</div><p class="dim">save sends a new invite. the old link stops working. delete takes them off your list.</p>` : ''}
+    <p class="dim">adding guests is optional. you can add ${me.quota} ${me.quota === 1 ? 'guest' : 'guests'} in total. ${me.descendants_payment_required ? `each guest and their descendants must pay ${PAYMENT_AMOUNT}.` : 'your guests and their descendants do not need to pay.'} ${me.level + 1 < MAX_LEVEL && me.child_quota > 0 ? `each of them can add ${me.child_quota === 1 ? '1 guest' : me.child_quota + ' guests'}.` : `they can't add guests of their own.`}</p>
+    ${children.length ? `<div class="list">${children.map(c => `<div class="guest-edit"><span>${esc(c.name)} <span class="dim">${c.payment_required ? `${PAYMENT_AMOUNT} · ${c.paid ? 'paid' : 'unpaid'}` : 'free'}</span></span><input type="email" value="${esc(c.email)}" aria-label="email for ${esc(c.name)}" data-email="${c.id}"><span class="acts"><button class="btn small" type="button" data-save="${c.id}">save</button><button class="btn ghost" type="button" data-del="${c.id}">delete</button></span><p class="hint" hidden></p></div>`).join('')}</div><p class="dim">save sends a new invite. the old link stops working. delete takes them off your list.</p>` : ''}
     ${confirmed && remaining > 0 ? `
       <div id="rows"></div>
       <p class="dim">${remaining} left</p>
@@ -454,17 +478,21 @@ async function adminView(){
   const byParent = {};
   rows.forEach(r => (byParent[r.parent ?? 'root'] ||= []).push(r));
   const render = (pid, numbered) => (byParent[pid] || []).map((r, i) => {
-    const canEdit = r.status !== 'revoked' && r.level < MAX_LEVEL;
+    const canEdit = r.status !== 'revoked';
+    const canEditQuota = canEdit && r.level < MAX_LEVEL;
+    const payment = r.payment_required ? `${PAYMENT_AMOUNT} · ${r.paid_at ? 'paid' : 'unpaid'}` : 'free';
     return `
     <li>
       <div class="node ${r.status}">
-        ${numbered ? `<span class="num">${i + 1}.</span>` : ''}<span>${esc(r.name)} <span class="dim"><span class="q">${accessLabel(r.access)}</span> · ${esc(r.email)} · ${r.phone ? esc(r.phone) : 'no phone'} · ${r.status}${r.level < MAX_LEVEL ? ` · can invite ${r.quota}${r.level + 1 < MAX_LEVEL ? `, their guests can invite ${r.child_quota}` : ''}` : ''}</span></span>
-        ${canEdit ? `<span class="acts"><button class="btn ghost" type="button" data-edit="${r.id}">edit</button><button class="btn ghost" type="button" data-rv="${r.id}">revoke</button></span>` : (r.status !== 'revoked' ? `<button class="btn ghost" type="button" data-rv="${r.id}">revoke</button>` : '')}
+        ${numbered ? `<span class="num">${i + 1}.</span>` : ''}<span>${esc(r.name)} <span class="dim"><span class="q">${accessLabel(r.access)}</span> · ${esc(r.email)} · ${r.phone ? esc(r.phone) : 'no phone'} · ${r.status} · ${payment} · descendants ${r.descendants_payment_required ? PAYMENT_AMOUNT : 'free'}${r.level < MAX_LEVEL ? ` · can invite ${r.quota}${r.level + 1 < MAX_LEVEL ? `, their guests can invite ${r.child_quota}` : ''}` : ''}</span></span>
+        ${canEdit ? `<span class="acts"><button class="btn ghost" type="button" data-edit="${r.id}">edit</button><button class="btn ghost" type="button" data-rv="${r.id}">revoke</button></span>` : ''}
       </div>
-      ${canEdit ? `<div class="quota-edit${r.level + 1 < MAX_LEVEL ? '' : ' one'}" data-panel="${r.id}" hidden>
-        <label>they can add<input type="text" inputmode="numeric" value="${r.quota}" data-q></label>
-        ${r.level + 1 < MAX_LEVEL ? `<label>each guest can add<input type="text" inputmode="numeric" value="${r.child_quota}" data-c></label>` : ''}
-        <button class="btn small" type="button" data-save-quota>save</button>
+      ${canEdit ? `<div class="quota-edit" data-panel="${r.id}" hidden>
+        ${canEditQuota ? `<label>they can add<input type="text" inputmode="numeric" value="${r.quota}" data-q></label>` : ''}
+        ${canEditQuota && r.level + 1 < MAX_LEVEL ? `<label>each guest can add<input type="text" inputmode="numeric" value="${r.child_quota}" data-c></label>` : ''}
+        <label>this person<select data-payment><option value="false"${r.payment_required ? '' : ' selected'}>free</option><option value="true"${r.payment_required ? ' selected' : ''}>£25</option></select></label>
+        <label>all descendants<select data-descendants-payment><option value="false"${r.descendants_payment_required ? '' : ' selected'}>free</option><option value="true"${r.descendants_payment_required ? ' selected' : ''}>£25</option></select></label>
+        <button class="btn small" type="button" data-save-invite>save</button>
         <p class="hint" hidden></p>
       </div>` : ''}
       ${byParent[r.id] ? `<ul>${render(r.id)}</ul>` : ''}
@@ -481,8 +509,8 @@ async function adminView(){
     <div id="flash"></div>
 
     <h2>add first wave</h2>
-    <p class="dim">one per line: name, email, how many this person can add, how many each of those guests can add, access. access is <span class="q">A</span>, <span class="q">B</span> or <span class="q">C</span>. <span class="q">A</span> is vvip, <span class="q">B</span> is vip, <span class="q">C</span> is standard. the people they add get the same. 0 means they can't add anyone. the first email asks them to apply. 15 minutes after they confirm their name, they get the guest list link.</p>
-    <div class="field"><textarea id="seed" rows="5" placeholder="stella, stella@gmail.com, 3, 1, A"></textarea></div>
+    <p class="dim">one per line: name, email, how many this person can add, how many each guest can add, access, this person's payment, all descendants' payment. use paid or free. access is <span class="q">A</span>, <span class="q">B</span> or <span class="q">C</span>. 0 means they can't add anyone. the first email asks them to apply. 15 minutes after a free confirmation or successful payment, they get the guest list link.</p>
+    <div class="field"><textarea id="seed" rows="5" placeholder="stella, stella@gmail.com, 3, 1, A, paid, free"></textarea></div>
     <p class="right"><button class="btn" id="go">send links</button></p>
 
     <h2>guest tree</h2>
@@ -496,8 +524,8 @@ async function adminView(){
   const downloadCsv = (people, filename) => {
     const byId = Object.fromEntries(rows.map(r => [r.id, r]));
     const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
-    const lines = [['name','access','email','phone','status','invited by','can invite','their guests can invite'],
-      ...people.map(r => [r.name, accessLabel(r.access), r.email, r.phone || '', r.status, r.parent ? (byId[r.parent]?.name || '') : 'us', r.quota, r.child_quota])];
+    const lines = [['name','access','email','phone','status','invited by','can invite','their guests can invite','payment required','paid at','descendants payment'],
+      ...people.map(r => [r.name, accessLabel(r.access), r.email, r.phone || '', r.status, r.parent ? (byId[r.parent]?.name || '') : 'us', r.quota, r.child_quota, r.payment_required ? 'paid' : 'free', r.paid_at || '', r.descendants_payment_required ? 'paid' : 'free'])];
     const blob = new Blob([lines.map(line => line.map(cell).join(',')).join('\n')], {type:'text/csv'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -523,13 +551,16 @@ async function adminView(){
       if(!p[0] || !/^\S+@\S+\.\S+$/.test(email)){ errors.push(`line ${n} needs a name and a valid email.`); return; }
       const quota = places(p[2], DEFAULT_QUOTA), child = places(p[3], DEFAULT_CHILD_QUOTA);
       const tier = accessOf(p[4]);
+      const payment = value => ({paid:true, free:false}[String(value || 'free').toLowerCase()]);
+      const paymentRequired = payment(p[5]), descendantsPaymentRequired = payment(p[6]);
       let ok = true;
       if(quota === null || child === null){ errors.push(`line ${n}: guest numbers must be from 0 to ${CAPACITY}.`); ok = false; }
       if(tier === null){ errors.push(`line ${n}: access must be A, B or C.`); ok = false; }
+      if(paymentRequired === undefined || descendantsPaymentRequired === undefined){ errors.push(`line ${n}: payment must be paid or free.`); ok = false; }
       if(seen.has(email)){ errors.push(`line ${n}: ${email} is a duplicate of line ${seen.get(email)}.`); ok = false; }
       else seen.set(email, n);
       if(existing.has(email)){ errors.push(`line ${n}: ${email} is already on the list.`); ok = false; }
-      if(ok) seeded.push({name:p[0], email, quota, child_quota: child, access: tier, child_access: tier});
+      if(ok) seeded.push({name:p[0], email, quota, child_quota: child, access: tier, child_access: tier, payment_required:paymentRequired, descendants_payment_required:descendantsPaymentRequired});
     });
     if(!errors.length && !seeded.length){ showLines(['add at least one person.'], true); return; }
     if(errors.length){ showLines(errors, true); return; }
@@ -559,18 +590,23 @@ async function adminView(){
     const panel = b.closest('li').querySelector(':scope > .quota-edit');
     panel.hidden = !panel.hidden;
   });
-  app.querySelectorAll('[data-save-quota]').forEach(b => b.onclick = async () => {
+  app.querySelectorAll('[data-save-invite]').forEach(b => b.onclick = async () => {
     const panel = b.closest('.quota-edit');
     const hint = panel.querySelector('.hint');
     const show = msg => { hint.hidden = false; hint.textContent = msg; };
     hint.hidden = true;
-    const quota = placesInput(panel.querySelector('[data-q]').value);
+    const quotaInput = panel.querySelector('[data-q]');
+    const quota = quotaInput ? placesInput(quotaInput.value) : undefined;
     const childInput = panel.querySelector('[data-c]');
     const child = childInput ? placesInput(childInput.value) : undefined;
-    if(quota === null || (childInput && child === null)){ show(`guest numbers must be from 0 to ${CAPACITY}.`); return; }
+    if((quotaInput && quota === null) || (childInput && child === null)){ show(`guest numbers must be from 0 to ${CAPACITY}.`); return; }
     b.disabled = true;
-    try { await api.adminSetQuota(+panel.dataset.panel, quota, child); await adminView(); }
-    catch(e){ show(e.message); b.disabled = false; }
+    try {
+      const id = +panel.dataset.panel;
+      if(quotaInput) await api.adminSetQuota(id, quota, child);
+      await api.adminSetPayment(id, panel.querySelector('[data-payment]').value === 'true', panel.querySelector('[data-descendants-payment]').value === 'true');
+      await adminView();
+    } catch(e){ show(e.message); b.disabled = false; }
   });
   app.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => {
     if(confirm('revoke this person and everyone they invited?')){ await api.adminRevoke(+b.dataset.rv); adminView(); }
@@ -581,9 +617,14 @@ async function adminView(){
 function route(){
   const h = location.hash.slice(1);
   if(h === 'admin') return adminView().catch(e => { app.innerHTML = notice(e.message, true); });
-  const m = h.match(/^token=([\w-]+)$/);
-  if(m) return guestView(m[1]);
-  app.innerHTML = '<p class="sub">rsvp 03.12.16</p><p class="dim" style="text-align:center">open the personal link from your invite email.</p>';
+  const params = new URLSearchParams(h);
+  let token = params.get('token');
+  if(!token && params.get('payment')){
+    token = sessionStorage.getItem('payment-token');
+    if(token) history.replaceState(null, '', `#token=${token}&payment=${params.get('payment')}`);
+  }
+  if(token && /^[\w-]+$/.test(token)) return guestView(token);
+  app.innerHTML = '<p class="sub">rsvp 03.12.26</p><p class="dim" style="text-align:center">open the personal link from your invite email.</p>';
 }
 addEventListener('hashchange', route);
 if(MOCK) $('#dev').hidden = false;

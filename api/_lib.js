@@ -1,8 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
+import Stripe from 'stripe';
 import crypto from 'node:crypto';
 
 export const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY, { auth: { persistSession: false } });
+export const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 export const newToken = () => crypto.randomBytes(24).toString('base64url');
@@ -10,8 +12,30 @@ export const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 export const bearer = (req) => (req.headers.authorization || '').replace(/^Bearer /, '').trim();
 export const emailOk = (e) => /^\S+@\S+\.\S+$/.test(e) && e.length < 255;
 export const RELEASE_MS = 15 * 60 * 1000;
-export const LIST_CLOSED = true;
+export const PAYMENT_AMOUNT = 2500;
+export const PAYMENT_CURRENCY = 'gbp';
+export const LIST_CLOSED = false;
 export const LIST_FULL = 'the list is now full and new submissions can\'t be accepted.';
+
+function encryptionKey() {
+  const key = Buffer.from(process.env.TOKEN_ENCRYPTION_KEY || '', 'base64');
+  if (key.length !== 32) throw new Error('TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.');
+  return key;
+}
+
+export function sealToken(token) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url');
+}
+
+export function openToken(value) {
+  const packed = Buffer.from(value, 'base64url');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', encryptionKey(), packed.subarray(0, 12));
+  decipher.setAuthTag(packed.subarray(12, 28));
+  return Buffer.concat([decipher.update(packed.subarray(28)), decipher.final()]).toString('utf8');
+}
 
 export function isAdmin(req) {
   const secret = process.env.ADMIN_SECRET;
@@ -57,18 +81,21 @@ const button = (link, label) => {
   return `<table role="presentation" align="center" cellpadding="0" cellspacing="0" bgcolor="#000000" style="background-color:#000000;margin:36px auto 22px;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;border:1px solid #ffffff;"><a href="${safe}" style="display:inline-block;padding:10px 22px;font-family:'Courier New',Courier,monospace;font-size:13px;line-height:1.2;color:#ffffff;text-decoration:none;background-color:#000000;border:1px solid #ffffff;"><font color="#ffffff">${esc(label)}</font></a></td></tr></table>`;
 };
 
-function applyMessage({ to, name, token }) {
+function applyMessage({ to, name, token, paymentRequired }) {
   const link = `${process.env.SITE_URL}/#token=${token}`;
   const shown = String(name || '').toLowerCase();
   const safeName = esc(shown);
+  const paymentText = paymentRequired ? '\n\na £25 non-refundable payment is required to confirm your place' : '';
+  const paymentHtml = paymentRequired ? para('a £25 non-refundable payment is required to confirm your place') : '';
   return {
     from: process.env.MAIL_FROM,
     to,
     subject: 'lost preview night',
-    text: `hi ${shown}\n\nyou are invited to the lost preview night on 03.12\n\nplease fill in the form by 02.12 at 12pm\n\nenter\n${link}\n\nyou will be the first\n\nlost`,
+    text: `hi ${shown}\n\nyou are invited to the lost preview night on 03.12${paymentText}\n\nplease fill in the form by 02.12 at 12pm\n\nenter\n${link}\n\nyou will be the first\n\nlost`,
     html: layout([
       para(`hi ${safeName}`),
       para('you are invited to the lost preview night on 03.12'),
+      paymentHtml,
       para('please fill in the form by 02.12 at 12pm'),
       button(link, 'enter'),
       para('you will be the first'),
@@ -203,5 +230,14 @@ export async function cancelScheduled(ids) {
     } catch (e) {
       console.error('resend cancel', e);
     }
+  }
+}
+
+export async function expireCheckouts(ids) {
+  if (!stripe) return;
+  for (const id of ids || []) {
+    if (!id) continue;
+    try { await stripe.checkout.sessions.expire(id); }
+    catch (error) { if (error?.code !== 'resource_missing') console.error('stripe checkout expire', error); }
   }
 }

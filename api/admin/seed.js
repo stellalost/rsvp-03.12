@@ -21,8 +21,12 @@ export default async function handler(req, res) {
       return { a: 'vvip', vvip: 'vvip', b: 'vip', vip: 'vip', c: 'standard', standard: 'standard' }[v] || null;
     };
     const tier = access(r.access);
+    const payment = (value) => ({ paid: true, free: false, true: true, false: false }[String(value ?? 'free').trim().toLowerCase()]);
+    const paymentRequired = payment(r.payment_required);
+    const descendantsPaymentRequired = payment(r.descendants_payment_required);
     if (!tier) return res.status(400).json({ error: 'access must be A, B or C.' });
-    clean.push({ name, email, quota: places(r.quota, 3), child_quota: places(r.child_quota, 3), access: tier, child_access: tier, token: newToken() });
+    if (paymentRequired === undefined || descendantsPaymentRequired === undefined) return res.status(400).json({ error: 'payment must be paid or free.' });
+    clean.push({ name, email, quota: places(r.quota, 3), child_quota: places(r.child_quota, 3), access: tier, child_access: tier, payment_required: paymentRequired, descendants_payment_required: descendantsPaymentRequired, token: newToken() });
   }
   const { data: already, error: lookupError } = await db.from('invites').select('email').in('email', clean.map((c) => c.email)).neq('status', 'revoked');
   if (lookupError) return res.status(500).json({ error: lookupError.message });
@@ -32,7 +36,7 @@ export default async function handler(req, res) {
   if (error) return res.status(400).json({ error: error.message });
   const addedRows = data || [];
   const added = new Set(addedRows.map((d) => d.email));
-  const mailError = await sendMany(clean.filter((c) => added.has(c.email)).map((c) => ({ to: c.email, name: c.name, token: c.token })), 'apply');
+  const mailError = await sendMany(clean.filter((c) => added.has(c.email)).map((c) => ({ to: c.email, name: c.name, token: c.token, paymentRequired: c.payment_required })), 'apply');
   if (mailError) {
     if (addedRows.length) await db.from('invites').delete().in('id', addedRows.map((d) => d.id));
     return res.status(502).json({ error: 'the emails did not send. these people were not added. paste them again.' });
