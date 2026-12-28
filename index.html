@@ -872,7 +872,7 @@
         <p class="sub">lost</p>
         <p>hi ${esc(me.name)},</p>
         <p>we have received your reply.</p>
-        <p>03.12.26</p>
+        <p>31.12.26</p>
         <p>you will be notified shortly with next steps.</p>`;
             return;
           }
@@ -880,7 +880,7 @@
       <p class="sub">lost</p>
       <p>hi ${esc(me.name)},</p>
       <p>you have been invited to the lost preview night.</p>
-      <p>03.12.26</p>
+      <p>31.12.26</p>
       ${me.payment_required ? `<p>your place requires a non-refundable ${PAYMENT_AMOUNT} payment after you enter your details.</p>` : ""}
       ${paymentReturn === "cancelled" ? notice("payment was cancelled. your place is not confirmed.", true) : ""}
       <div id="flash"></div>
@@ -1424,7 +1424,7 @@
         }
         if (token && /^[\w-]+$/.test(token)) return guestView(token);
         app.innerHTML =
-          '<p class="sub">rsvp 03.12.26</p><p class="dim" style="text-align:center">open the personal link from your invite email.</p>';
+          '<p class="sub">rsvp 31.12.26</p><p class="dim" style="text-align:center">open the personal link from your invite email.</p>';
       }
       addEventListener("hashchange", route);
       if (MOCK) $("#dev").hidden = false;
