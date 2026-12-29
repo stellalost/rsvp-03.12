@@ -30,22 +30,23 @@ export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
   const token = bearer(req);
   const name = String(req.body?.name || '').trim().slice(0, 100);
-  if (!token || !name) return res.status(400).json({ error: 'enter your name.' });
+  const last_name = String(req.body?.last_name || '').trim().slice(0, 100);
+  if (!token || !name || !last_name) return res.status(400).json({ error: 'enter your first and last name.' });
   const { data: existing } = await db.from('invites').select('id,email,status,access,quota,level,payment_required,paid_at,stripe_checkout_session_id').eq('token_hash', hash(token)).neq('status', 'revoked').maybeSingle();
   if (!existing) return res.status(404).json({ error: 'this link is not valid or has been cancelled.' });
   if (existing.status === 'confirmed') return res.json({ ok: true });
   if (existing.status === 'invited' && LIST_CLOSED) return res.status(403).json({ error: LIST_FULL });
 
   if (existing.payment_required && !existing.paid_at) {
-    const { data, error } = await db.from('invites').update({ name, status: 'applied', applied_at: existing.status === 'invited' ? new Date().toISOString() : undefined, token_ciphertext: sealToken(token) }).eq('id', existing.id).in('status', ['invited', 'applied']).select('id,email,stripe_checkout_session_id').maybeSingle();
+    const { data, error } = await db.from('invites').update({ name, last_name, status: 'applied', applied_at: existing.status === 'invited' ? new Date().toISOString() : undefined, token_ciphertext: sealToken(token) }).eq('id', existing.id).in('status', ['invited', 'applied']).select('id,email,stripe_checkout_session_id').maybeSingle();
     if (error || !data) return res.status(409).json({ error: 'we have already received your request.' });
     try { return res.json(await checkout({ ...existing, ...data })); }
     catch (error) { console.error('stripe checkout error', error); return res.status(502).json({ error: error.message || 'could not start payment. try again.' }); }
   }
 
-  const { data, error } = await db.from('invites').update({ name, status: 'confirmed', applied_at: new Date().toISOString() }).eq('id', existing.id).in('status', ['invited', 'applied']).select('id,email').maybeSingle();
+  const { data, error } = await db.from('invites').update({ name, last_name, status: 'confirmed', applied_at: new Date().toISOString() }).eq('id', existing.id).in('status', ['invited', 'applied']).select('id,email').maybeSingle();
   if (error || !data) return res.status(409).json({ error: 'we have already received your request.' });
-  const mailError = await sendMany([{ to: data.email, name, token }], 'confirmation');
+  const mailError = await sendMany([{ to: data.email, name: `${name} ${last_name}`, token }], 'confirmation');
   if (mailError) console.error('confirmation email failed after confirmation', data.id, mailError);
   res.json({ ok: true });
 }

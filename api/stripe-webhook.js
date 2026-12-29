@@ -27,7 +27,7 @@ export default async function handler(req, res) {
     console.error('unexpected paid checkout session', session.id);
     return res.json({ received: true });
   }
-  const { data: invite, error } = await db.from('invites').select('id,name,email,status,stripe_checkout_session_id,paid_at,token_ciphertext').eq('id', id).maybeSingle();
+  const { data: invite, error } = await db.from('invites').select('id,name,last_name,email,status,stripe_checkout_session_id,paid_at,token_ciphertext').eq('id', id).maybeSingle();
   if (error || !invite || invite.stripe_checkout_session_id !== session.id) return res.status(500).send('invite not found');
   if (invite.status !== 'applied' && !invite.paid_at) {
     await db.from('invites').update({ paid_at: new Date().toISOString(), payment_amount: session.amount_total, payment_currency: session.currency }).eq('id', id).is('paid_at', null);
@@ -46,7 +46,7 @@ export default async function handler(req, res) {
     let token;
     try { token = openToken(current.token_ciphertext); }
     catch (error) { console.error('could not decrypt paid invite token', id, error); return res.status(500).send('could not send confirmation'); }
-    const mailError = await sendMany([{ to: current.email, name: current.name, token }], 'confirmation');
+    const mailError = await sendMany([{ to: current.email, name: [current.name, current.last_name].filter(Boolean).join(' '), token }], 'confirmation');
     if (mailError) return res.status(500).send('confirmation email failed');
     await db.from('invites').update({ token_ciphertext: null }).eq('id', id).eq('status', 'confirmed');
   }

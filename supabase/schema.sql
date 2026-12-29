@@ -2,6 +2,7 @@ create table if not exists invites (
   id bigint generated always as identity primary key,
   parent_id bigint references invites(id),
   name text not null,
+  last_name text,
   email text not null,
   phone text,
   status text not null default 'invited' check (status in ('invited','applied','confirmed','revoked')),
@@ -24,6 +25,7 @@ create table if not exists invites (
   token_ciphertext text,
   created_at timestamptz not null default now()
 );
+alter table invites add column if not exists last_name text;
 alter table invites add column if not exists child_quota int not null default 3;
 alter table invites add column if not exists access text not null default 'standard';
 alter table invites add column if not exists child_access text not null default 'standard';

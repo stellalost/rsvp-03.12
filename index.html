@@ -481,6 +481,7 @@
             return {
               me: {
                 name: me.name,
+                last_name: me.last_name || "",
                 email: me.email,
                 status: me.status,
                 payment_required: !!me.payment_required,
@@ -517,6 +518,7 @@
           if (LIST_CLOSED) throw new Error(LIST_FULL);
           Object.assign(me, {
             name: data.name,
+            last_name: data.last_name,
             status: "confirmed",
             applied_at: new Date().toISOString(),
             paid_at: me.payment_required
@@ -854,7 +856,8 @@
       ${paymentReturn === "cancelled" ? notice("payment was cancelled. your place is not confirmed.", true) : ""}
       <div id="flash"></div>
       <h2>your details</h2>
-      <div class="field"><label for="n">name</label><input id="n" value="${esc(me.name)}" autocomplete="name"></div>
+      <div class="field"><label for="n">first name</label><input id="n" value="${esc(me.name)}" autocomplete="given-name" required></div>
+      <div class="field"><label for="ln">last name</label><input id="ln" value="${esc(me.last_name || "")}" autocomplete="family-name" required></div>
       <div class="field"><label for="e">email</label><input id="e" value="${esc(me.email)}" readonly></div>
       <p class="right"><button class="btn" id="apply">${me.payment_required ? `continue to payment — ${PAYMENT_AMOUNT}` : "confirm"}</button></p>
       <p class="hint right" id="apply-err" hidden></p>`;
@@ -870,14 +873,15 @@
               return;
             }
             const name = $("#n").value.trim();
-            if (!name) {
-              flash("enter your name.", true);
+            const lastName = $("#ln").value.trim();
+            if (!name || !lastName) {
+              flash("enter your first and last name.", true);
               return;
             }
             $("#apply").disabled = true;
             for (let attempt = 0; attempt < 80; attempt++) {
               try {
-                const result = await api.apply(token, { name });
+                const result = await api.apply(token, { name, last_name: lastName });
                 if (result?.checkoutUrl) {
                   sessionStorage.setItem("payment-token", token);
                   location.assign(result.checkoutUrl);
