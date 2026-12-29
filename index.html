@@ -356,7 +356,6 @@
       };
 
       /* ---------- mock backend (in memory, resets on refresh) ---------- */
-      const hours = 15 * 60 * 1000;
       const db = [
         {
           id: 1,
@@ -428,7 +427,6 @@
           access: "vip",
           child_access: "vip",
           token: "demo-wait",
-          release_at: new Date(Date.now() + hours).toISOString(),
         },
         {
           id: 6,
@@ -443,7 +441,6 @@
           access: "vip",
           child_access: "vip",
           token: "demo-open",
-          release_at: new Date(Date.now() - 60000).toISOString(),
         },
       ];
       let nextId = 10;
@@ -479,11 +476,7 @@
           );
           if (!me)
             throw new Error("this link is not valid or has been cancelled.");
-          const due = me.release_at && new Date(me.release_at) <= new Date();
-          const released =
-            me.status === "confirmed"
-              ? due || !me.release_at
-              : me.status === "applied" && !!due;
+          const released = me.status === "confirmed";
           if (!released)
             return {
               me: {
@@ -526,7 +519,6 @@
             name: data.name,
             status: "confirmed",
             applied_at: new Date().toISOString(),
-            release_at: new Date(Date.now() + hours).toISOString(),
             paid_at: me.payment_required
               ? new Date().toISOString()
               : me.paid_at,
@@ -540,17 +532,8 @@
           );
           if (!me)
             throw new Error("this link is not valid or has been cancelled.");
-          const due = me.release_at && new Date(me.release_at) <= new Date();
-          const open =
-            me.status === "confirmed"
-              ? due || !me.release_at
-              : me.status === "applied" && !!due;
-          if (!open)
-            throw new Error(
-              me.status === "invited"
-                ? "confirm your name first."
-                : "we have received your request and will get back to you.",
-            );
+          if (me.status !== "confirmed")
+            throw new Error("confirm your name first.");
           Object.assign(me, { name: data.name, status: "confirmed" });
         },
         // POST /api/guests  {token, guests:[{name,email}]}
@@ -626,7 +609,6 @@
             token: "t" + ++nextId,
             status: "invited",
             applied_at: null,
-            release_at: null,
           });
         },
         async removeGuest(token, id) {
@@ -857,23 +839,10 @@
           );
           const needsPayment =
             me.status === "applied" && me.payment_required && !me.paid;
-          if (
-            needsPayment &&
-            paymentReturn === "success" &&
-            paymentAttempts < 15
-          ) {
+          if (needsPayment && paymentReturn === "success") {
             app.innerHTML =
               '<p class="sub">lost</p><p>confirming your payment...</p>';
             setTimeout(() => guestView(token, paymentAttempts + 1), 2000);
-            return;
-          }
-          if (me.status === "confirmed" && !needsPayment) {
-            app.innerHTML = `
-        <p class="sub">lost</p>
-        <p>hi ${esc(me.name)},</p>
-        <p>we have received your reply.</p>
-        <p>31.12.26</p>
-        <p>you will be notified shortly with next steps.</p>`;
             return;
           }
           app.innerHTML = `
@@ -1160,7 +1129,7 @@
     <div id="flash"></div>
 
     <h2>add first wave</h2>
-    <p class="dim">one per line: name, email, how many this person can add, how many each guest can add, access, this person's payment, all descendants' payment. use paid or free. access is <span class="q">A</span>, <span class="q">B</span> or <span class="q">C</span>. 0 means they can't add anyone. the first email asks them to apply. 15 minutes after a free confirmation or successful payment, they get the guest list link.</p>
+    <p class="dim">one per line: name, email, how many this person can add, how many each guest can add, access, this person's payment, all descendants' payment. use paid or free. access is <span class="q">A</span>, <span class="q">B</span> or <span class="q">C</span>. 0 means they can't add anyone. the first email asks them to apply. after confirmation or payment, they get immediate access and a confirmation email with their guest list link.</p>
     <p class="dim">format preview: <code>stella, stella@gmail.com, 3, 1, A, paid, free</code></p>
     <div class="field"><textarea id="seed" rows="5" placeholder="stella, stella@gmail.com, 3, 1, A, paid, free"></textarea></div>
     <p class="right"><button class="btn" id="go">send links</button></p>
