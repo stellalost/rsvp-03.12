@@ -31,7 +31,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: error.message });
   }
 
-  const mailError = await sendMany([{ to: email, name: child.name, token: raw, paymentRequired: child.payment_required }], 'apply');
+  const mailError = await sendMany([{ to: email, name: child.name, token: raw, paymentRequired: child.payment_required }], 'guest');
   if (mailError) {
     await db.from('invites').update({
       email: child.email,

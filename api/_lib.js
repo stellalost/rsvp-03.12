@@ -89,9 +89,32 @@ function applyMessage({ to, name, token, paymentRequired }) {
   return {
     from: process.env.MAIL_FROM,
     to,
-    subject: 'lost nye party',
-    text: `hi ${shown}\n\nyou are invited to the lost nye party on 31.12${paymentText}\n\nplease fill in the form by 30.12 at 12pm\n\nenter\n${link}\n\nyou will be the first\n\nlost`,
-    html: layout([para(`hi ${safeName}`), para('you are invited to the lost nye party on 31.12'), paymentHtml, para('please fill in the form by 30.12 at 12pm'), button(link, 'enter'), para('you will be the first'), para('lost', true)].join('\n'))
+    subject: 'party like it’s 1999',
+    text: `hi ${shown}\n\nyou are invited to attend ‘party like it’s 1999’ on 31.12.26\n\n21:00-06:00\n\nas a friend of lost, your ticket is complimentary, and includes an allocation of 3x discounted £25 tickets for your guests.\n\nguests are strongly recommended to arrive before 23:00.\n\nplease fill in the form by 30.12.26 at 18:00\n\nenter\n${link}\n\nwe look forward to celebrating with you at midnight.\n\nlost`,
+    html: layout([para(`hi ${safeName}`), para('you are invited to attend ‘party like it’s 1999’ on 31.12.26'), para('21:00-06:00'), para('as a friend of lost, your ticket is complimentary, and includes an allocation of 3x discounted £25 tickets for your guests.'), para('guests are strongly recommended to arrive before 23:00.'), para('please fill in the form by 30.12.26 at 18:00'), button(link, 'enter'), para('we look forward to celebrating with you at midnight.'), para('lost', true)].join('\n'))
+  };
+}
+
+function guestMessage({ to, name, token, paymentRequired }) {
+  const link = `${process.env.SITE_URL}/#token=${token}`;
+  const shown = String(name || '').toLowerCase();
+  const payment = paymentRequired ? 'a £25 non-refundable payment is required to confirm your place.' : '';
+  const content = [
+    para(`hi ${esc(shown)}`),
+    para('you are invited to ‘party like it’s 1999’ on 31.12.26'),
+    payment && para(payment),
+    para('guests are strongly recommended to arrive before 23:00.'),
+    para('please fill in the form by 30.12.26 at 18:00'),
+    button(link, 'enter'),
+    para('we look forward to celebrating with you at midnight.'),
+    para('lost', true)
+  ].filter(Boolean).join('\n');
+  return {
+    from: process.env.MAIL_FROM,
+    to,
+    subject: 'party like it’s 1999',
+    text: `hi ${shown}\n\nyou are invited to ‘party like it’s 1999’ on 31.12.26\n\n${payment ? `${payment}\n\n` : ''}guests are strongly recommended to arrive before 23:00.\n\nplease fill in the form by 30.12.26 at 18:00\n\nenter\n${link}\n\nwe look forward to celebrating with you at midnight.\n\nlost`,
+    html: layout(content)
   };
 }
 
@@ -120,13 +143,13 @@ function confirmationMessage({ to, name, token }) {
   return {
     from: process.env.MAIL_FROM,
     to,
-    subject: 'lost nye party confirmation',
-    text: `hi ${shown}\n\nyour place at lost nye party is confirmed.\n\nmanage your guests\n${link}\n\nlost`,
-    html: layout([para(`hi ${esc(shown)}`), para('your place at lost nye party is confirmed.'), button(link, 'manage your guests'), para('lost', true)].join('\n'))
+    subject: '‘party like it’s 1999’ confirmation',
+    text: `hi ${shown}\n\nyour place at ‘party like it’s 1999’ is confirmed.\n\nmanage your guests\n${link}\n\nlost`,
+    html: layout([para(`hi ${esc(shown)}`), para('your place at ‘party like it’s 1999’ is confirmed.'), button(link, 'manage your guests'), para('lost', true)].join('\n'))
   };
 }
 
-const builders = { apply: applyMessage, invite: inviteMessage, confirmation: confirmationMessage };
+const builders = { apply: applyMessage, guest: guestMessage, invite: inviteMessage, confirmation: confirmationMessage };
 
 export async function sendMany(items, kind = 'invite') {
   const build = builders[kind];

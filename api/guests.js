@@ -23,7 +23,7 @@ export default async function handler(req, res) {
     name: g.name,
     token: raw[i],
     paymentRequired: !!byEmail.get(g.email)?.payment_required
-  })), 'apply');
+  })), 'guest');
   if (mailError) {
     if (data?.length) await db.from('invites').delete().in('id', data.map((row) => row.id));
     return res.status(502).json({ error: 'the emails did not send. these guests were not added. try again.' });
