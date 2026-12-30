@@ -1,8 +1,8 @@
-import { db, hash, newToken, bearer, emailOk, guard, sendMany, expireCheckouts, LIST_CLOSED, LIST_FULL } from './_lib.js';
+import { db, hash, newToken, bearer, emailOk, guard, sendMany, expireCheckouts, invitesClosed, INVITES_CLOSED_MESSAGE } from './_lib.js';
 
 export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
-  if (LIST_CLOSED) return res.status(403).json({ error: LIST_FULL });
+  if (invitesClosed()) return res.status(403).json({ error: INVITES_CLOSED_MESSAGE });
   const token = bearer(req);
   const id = Number(req.body?.id);
   const email = String(req.body?.email || '').trim().toLowerCase();
