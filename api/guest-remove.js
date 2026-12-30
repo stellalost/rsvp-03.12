@@ -1,4 +1,4 @@
-import { db, hash, bearer, guard, cancelScheduled } from './_lib.js';
+import { db, hash, bearer, guard, expireCheckouts } from './_lib.js';
 
 function branchIds(rows, root) {
   const ids = new Set([root]);
@@ -28,15 +28,11 @@ export default async function handler(req, res) {
   const { data: child } = await db.from('invites').select('id').eq('id', id).eq('parent_id', parent.id).neq('status', 'revoked').maybeSingle();
   if (!child) return res.status(404).json({ error: 'this guest is not on your list.' });
 
-  const { data: rows, error: readError } = await db.from('invites').select('id,parent_id,release_email_id,release_at,status').limit(5000);
+  const { data: rows, error: readError } = await db.from('invites').select('id,parent_id,stripe_checkout_session_id,paid_at').limit(5000);
   if (readError) return res.status(500).json({ error: readError.message });
   const ids = branchIds(rows || [], child.id);
-  const now = Date.now();
-  const pending = (rows || [])
-    .filter((r) => ids.has(r.id) && r.status !== 'revoked' && r.release_email_id && r.release_at && new Date(r.release_at).getTime() > now)
-    .map((r) => r.release_email_id);
   const { error } = await db.rpc('revoke_branch', { p_id: child.id });
   if (error) return res.status(400).json({ error: error.message });
-  await cancelScheduled(pending);
+  await expireCheckouts((rows || []).filter((r) => ids.has(r.id) && !r.paid_at).map((r) => r.stripe_checkout_session_id));
   res.json({ ok: true });
 }

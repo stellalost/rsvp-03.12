@@ -12,11 +12,21 @@ export default async function handler(req, res) {
 
   const raw = clean.map(() => newToken());
   const payload = clean.map((g, i) => ({ ...g, token_hash: hash(raw[i]) }));
-  const { error } = await db.rpc('add_guests', { p_token_hash: hash(token), p_guests: payload });
+  const { data, error } = await db.rpc('add_guests', { p_token_hash: hash(token), p_guests: payload });
   if (error) {
     if (error.code === '23505') return res.status(409).json({ error: 'already on the list' });
     return res.status(400).json({ error: error.message });
   }
-  await sendMany(clean.map((g, i) => ({ to: g.email, name: g.name, token: raw[i] })), 'apply');
+  const byEmail = new Map((data || []).map((row) => [row.email, row]));
+  const mailError = await sendMany(clean.map((g, i) => ({
+    to: g.email,
+    name: g.name,
+    token: raw[i],
+    paymentRequired: !!byEmail.get(g.email)?.payment_required
+  })), 'guest');
+  if (mailError) {
+    if (data?.length) await db.from('invites').delete().in('id', data.map((row) => row.id));
+    return res.status(502).json({ error: 'the emails did not send. these guests were not added. try again.' });
+  }
   res.json({ ok: true });
 }

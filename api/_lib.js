@@ -1,17 +1,40 @@
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
+import Stripe from 'stripe';
 import crypto from 'node:crypto';
 
 export const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY, { auth: { persistSession: false } });
+export const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 export const newToken = () => crypto.randomBytes(24).toString('base64url');
 export const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 export const bearer = (req) => (req.headers.authorization || '').replace(/^Bearer /, '').trim();
 export const emailOk = (e) => /^\S+@\S+\.\S+$/.test(e) && e.length < 255;
-export const RELEASE_MS = 15 * 60 * 1000;
-export const LIST_CLOSED = true;
+export const PAYMENT_AMOUNT = 2500;
+export const PAYMENT_CURRENCY = 'gbp';
+export const LIST_CLOSED = false;
 export const LIST_FULL = 'the list is now full and new submissions can\'t be accepted.';
+
+function encryptionKey() {
+  const key = Buffer.from(process.env.TOKEN_ENCRYPTION_KEY || '', 'base64');
+  if (key.length !== 32) throw new Error('TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.');
+  return key;
+}
+
+export function sealToken(token) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url');
+}
+
+export function openToken(value) {
+  const packed = Buffer.from(value, 'base64url');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', encryptionKey(), packed.subarray(0, 12));
+  decipher.setAuthTag(packed.subarray(12, 28));
+  return Buffer.concat([decipher.update(packed.subarray(28)), decipher.final()]).toString('utf8');
+}
 
 export function isAdmin(req) {
   const secret = process.env.ADMIN_SECRET;
@@ -57,40 +80,41 @@ const button = (link, label) => {
   return `<table role="presentation" align="center" cellpadding="0" cellspacing="0" bgcolor="#000000" style="background-color:#000000;margin:36px auto 22px;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;border:1px solid #ffffff;"><a href="${safe}" style="display:inline-block;padding:10px 22px;font-family:'Courier New',Courier,monospace;font-size:13px;line-height:1.2;color:#ffffff;text-decoration:none;background-color:#000000;border:1px solid #ffffff;"><font color="#ffffff">${esc(label)}</font></a></td></tr></table>`;
 };
 
-function applyMessage({ to, name, token }) {
+function applyMessage({ to, name, token, paymentRequired }) {
   const link = `${process.env.SITE_URL}/#token=${token}`;
   const shown = String(name || '').toLowerCase();
   const safeName = esc(shown);
+  const paymentText = paymentRequired ? '\n\na £25 non-refundable payment is required to confirm your place' : '';
+  const paymentHtml = paymentRequired ? para('a £25 non-refundable payment is required to confirm your place') : '';
   return {
     from: process.env.MAIL_FROM,
     to,
-    subject: 'lost preview night',
-    text: `hi ${shown}\n\nyou are invited to the lost preview night on 03.12\n\nplease fill in the form by 02.12 at 12pm\n\nenter\n${link}\n\nyou will be the first\n\nlost`,
-    html: layout([
-      para(`hi ${safeName}`),
-      para('you are invited to the lost preview night on 03.12'),
-      para('please fill in the form by 02.12 at 12pm'),
-      button(link, 'enter'),
-      para('you will be the first'),
-      para('lost', true)
-    ].join('\n'))
+    subject: 'party like it’s 1999',
+    text: `hi ${shown}\n\nyou are invited to attend ‘party like it’s 1999’ on 31.12.26\n\n21:00-06:00\n\nas a friend of lost, your ticket is complimentary, and includes an allocation of 3x discounted £25 tickets for your guests.\n\nguests are strongly recommended to arrive before 23:00.\n\nplease fill in the form by 30.12.26 at 18:00\n\nenter\n${link}\n\nwe look forward to celebrating with you at midnight.\n\nlost`,
+    html: layout([para(`hi ${safeName}`), para('you are invited to attend ‘party like it’s 1999’ on 31.12.26'), para('21:00-06:00'), para('as a friend of lost, your ticket is complimentary, and includes an allocation of 3x discounted £25 tickets for your guests.'), para('guests are strongly recommended to arrive before 23:00.'), para('please fill in the form by 30.12.26 at 18:00'), button(link, 'enter'), para('we look forward to celebrating with you at midnight.'), para('lost', true)].join('\n'))
   };
 }
 
-function ackMessage({ to, name }) {
+function guestMessage({ to, name, token, paymentRequired }) {
+  const link = `${process.env.SITE_URL}/#token=${token}`;
   const shown = String(name || '').toLowerCase();
+  const payment = paymentRequired ? 'a £25 non-refundable payment is required to confirm your place.' : '';
+  const content = [
+    para(`hi ${esc(shown)}`),
+    para('you are invited to ‘party like it’s 1999’ on 31.12.26'),
+    payment && para(payment),
+    para('guests are strongly recommended to arrive before 23:00.'),
+    para('please fill in the form by 30.12.26 at 18:00'),
+    button(link, 'enter'),
+    para('we look forward to celebrating with you at midnight.'),
+    para('lost', true)
+  ].filter(Boolean).join('\n');
   return {
     from: process.env.MAIL_FROM,
     to,
-    subject: 'lost preview night reply',
-    text: `hi ${shown}\n\nwe have received your reply for lost preview night\n\nyou will be notified shortly with next steps\n\n03.12\n\nlost`,
-    html: layout([
-      para(`hi ${esc(shown)}`),
-      para('we have received your reply for lost preview night'),
-      para('you will be notified shortly with next steps'),
-      para('03.12'),
-      para('lost', true)
-    ].join('\n'))
+    subject: 'party like it’s 1999',
+    text: `hi ${shown}\n\nyou are invited to ‘party like it’s 1999’ on 31.12.26\n\n${payment ? `${payment}\n\n` : ''}guests are strongly recommended to arrive before 23:00.\n\nplease fill in the form by 30.12.26 at 18:00\n\nenter\n${link}\n\nwe look forward to celebrating with you at midnight.\n\nlost`,
+    html: layout(content)
   };
 }
 
@@ -101,74 +125,39 @@ function inviteMessage({ to, name, token, access, quota, level }) {
   const tier = (access || 'standard').toLowerCase();
   const letter = { vvip: 'A', vip: 'B', standard: 'C' }[tier] || 'C';
   const canInvite = Number(level) < 3 && Number(quota) > 0;
-  const confirmed = tier === 'standard'
-    ? 'your place at lost preview night has been confirmed'
-    : 'your place at lost preview night 03.12 has been confirmed';
+  const confirmed = tier === 'standard' ? 'your place at lost nye party has been confirmed' : 'your place at lost nye party 31.12 has been confirmed';
   const queue = `on arrival, please join queue ${letter}`;
   const note = 'this evening is designed to help test our systems. prompt arrival is important. you will be the first to enter lost 02. your participation for this evening helps to prepare for opening night.';
-  const lines = [
-    `hi ${shown}`,
-    '',
-    confirmed,
-    '',
-    '9pm - 3am',
-    '',
-    'last entry 12am',
-    '',
-    'we will reveal the address on 03.12 at 12pm',
-    '',
-    queue,
-    ''
-  ];
+  const lines = [`hi ${shown}`, '', confirmed, '', '10pm - 6am', '', 'last entry 12am', '', 'we will reveal the address on 31.12 at 12pm', '', queue, ''];
   lines.push(canInvite ? 'add your guests' : 'enter', link, '');
-  lines.push('missed you.', '', 'see you soon.', '', 'lost', '', 'note on our preview night:', '', note);
-  const html = [
-    para(`hi ${safeName}`),
-    para(confirmed),
-    para('9pm - 3am'),
-    para('last entry 12am'),
-    para('we will reveal the address on 03.12 at 12pm'),
-    para(queue)
-  ];
+  lines.push('missed you.', '', 'see you soon.', '', 'lost', '', 'note on our nye party:', '', note);
+  const html = [para(`hi ${safeName}`), para(confirmed), para('10pm - 6am'), para('last entry 12am'), para('we will reveal the address on 31.12 at 12pm'), para(queue)];
   html.push(button(link, canInvite ? 'add your guests' : 'enter'));
-  html.push(
-    para('missed you.'),
-    para('see you soon.'),
-    para('lost'),
-    para('note on our preview night:', false, 36),
-    para(note, true)
-  );
+  html.push(para('missed you.'), para('see you soon.'), para('lost'), para('note on our nye party:', false, 36), para(note, true));
+  return { from: process.env.MAIL_FROM, to, subject: 'lost opening night', text: lines.join('\n'), html: layout(html.join('\n')) };
+}
+
+function confirmationMessage({ to, name, token }) {
+  const link = `${process.env.SITE_URL}/#token=${token}`;
+  const shown = String(name || '').toLowerCase();
   return {
     from: process.env.MAIL_FROM,
     to,
-    subject: 'lost opening night',
-    text: lines.join('\n'),
-    html: layout(html.join('\n'))
+    subject: '‘party like it’s 1999’ confirmation',
+    text: `hi ${shown}\n\nyour place at ‘party like it’s 1999’ is confirmed.\n\nmanage your guests\n${link}\n\nlost`,
+    html: layout([para(`hi ${esc(shown)}`), para('your place at ‘party like it’s 1999’ is confirmed.'), button(link, 'manage your guests'), para('lost', true)].join('\n'))
   };
 }
 
-const builders = { apply: applyMessage, ack: ackMessage, invite: inviteMessage };
+const builders = { apply: applyMessage, guest: guestMessage, invite: inviteMessage, confirmation: confirmationMessage };
 
-// resend batch api takes up to 100 emails per call
 export async function sendMany(items, kind = 'invite') {
   const build = builders[kind];
   for (let i = 0; i < items.length; i += 100) {
     const { error } = await resend.batch.send(items.slice(i, i + 100).map(build));
-    if (error) {
-      console.error('resend error', error);
-      return error;
-    }
+    if (error) { console.error('resend error', error); return error; }
   }
   return null;
-}
-
-export async function scheduleInvite(item, when) {
-  const { data, error } = await resend.emails.send({ ...inviteMessage(item), scheduledAt: when });
-  if (error || !data?.id) {
-    console.error('resend schedule error', error);
-    return null;
-  }
-  return data.id;
 }
 
 export function isBusy(error) {
@@ -177,31 +166,11 @@ export function isBusy(error) {
   return error.name === 'rate_limit_exceeded' || error.statusCode === 429;
 }
 
-// both emails in one request, so a crowd uses half as many asks
-export async function sendConfirmPair(ackItem, inviteItem, when) {
-  const { data, error } = await resend.batch.send([
-    ackMessage(ackItem),
-    { ...inviteMessage(inviteItem), scheduledAt: when }
-  ]);
-  if (error) {
-    console.error('resend confirm error', error);
-    return { error };
-  }
-  const rows = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-  const releaseId = rows[1]?.id;
-  if (!releaseId) return { error: { message: 'the confirmation email was not accepted.' } };
-  return { releaseId };
-}
-
-export async function cancelScheduled(ids) {
-  if (!ids?.length || typeof resend.emails?.cancel !== 'function') return;
-  for (const id of ids) {
+export async function expireCheckouts(ids) {
+  if (!stripe) return;
+  for (const id of ids || []) {
     if (!id) continue;
-    try {
-      const { error } = await resend.emails.cancel(id);
-      if (error) console.error('resend cancel', error);
-    } catch (e) {
-      console.error('resend cancel', e);
-    }
+    try { await stripe.checkout.sessions.expire(id); }
+    catch (error) { if (error?.code !== 'resource_missing') console.error('stripe checkout expire', error); }
   }
 }
