@@ -1165,6 +1165,7 @@
           const lines = [
             [
               "name",
+              "last name",
               "access",
               "email",
               "phone",
@@ -1178,6 +1179,7 @@
             ],
             ...people.map((r) => [
               r.name,
+              r.last_name || "",
               accessLabel(r.access),
               r.email,
               r.phone || "",
