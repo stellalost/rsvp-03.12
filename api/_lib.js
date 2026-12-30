@@ -89,9 +89,9 @@ function applyMessage({ to, name, token, paymentRequired }) {
   return {
     from: process.env.MAIL_FROM,
     to,
-    subject: 'party like it’s 1999',
-    text: `hi ${shown}\n\nyou are invited to attend ‘party like it’s 1999’ on 31.12.26\n\n21:00-06:00\n\nas a friend of lost, your ticket is complimentary, and includes an allocation of 3x discounted £25 tickets for your guests.\n\nguests are strongly recommended to arrive before 23:00.\n\nplease fill in the form by 30.12.26 at 18:00\n\nenter\n${link}\n\nwe look forward to celebrating with you at midnight.\n\nlost`,
-    html: layout([para(`hi ${safeName}`), para('you are invited to attend ‘party like it’s 1999’ on 31.12.26'), para('21:00-06:00'), para('as a friend of lost, your ticket is complimentary, and includes an allocation of 3x discounted £25 tickets for your guests.'), para('guests are strongly recommended to arrive before 23:00.'), para('please fill in the form by 30.12.26 at 18:00'), button(link, 'enter'), para('we look forward to celebrating with you at midnight.'), para('lost', true)].join('\n'))
+    subject: 'you are invited to party like it’s 1999',
+    text: `lost nye\n\n${shown}\n\nyou are invited to party like it’s 1999\n\n31.12.26\n\n21:00 - 06:00\n\nas a friend of lost, your ticket is complimentary, and includes three £25 concession tickets for your guests\n\nguests are strongly recommended to arrive before 23:00\n\nplease fill in the form by 30.12.26 at 22:00\n\nenter\n${link}\n\nsee you soon\n\nlost`,
+    html: layout([para('lost nye'), para(esc(shown)), para('you are invited to party like it’s 1999'), para('31.12.26'), para('21:00 - 06:00'), para('as a friend of lost, your ticket is complimentary, and includes three £25 concession tickets for your guests'), para('guests are strongly recommended to arrive before 23:00'), para('please fill in the form by 30.12.26 at 22:00'), button(link, 'enter'), para('see you soon'), para('lost', true)].join('\n'))
   };
 }
 
@@ -100,20 +100,23 @@ function guestMessage({ to, name, token, paymentRequired }) {
   const shown = String(name || '').toLowerCase();
   const payment = paymentRequired ? 'a £25 non-refundable payment is required to confirm your place.' : '';
   const content = [
-    para(`hi ${esc(shown)}`),
-    para('you are invited to ‘party like it’s 1999’ on 31.12.26'),
-    payment && para(payment),
-    para('guests are strongly recommended to arrive before 23:00.'),
-    para('please fill in the form by 30.12.26 at 18:00'),
+    para('lost nye'),
+    para(esc(shown)),
+    para('you are invited to party like it’s 1999'),
+    para('31.12.26'),
+    para('21:00 - 06:00'),
+    paymentRequired && para('to confirm your place a £25 donation is required'),
+    para('guests are strongly recommended to arrive before 23:00'),
+    para('please fill in the form by 30.12.26 at 22:00'),
     button(link, 'enter'),
-    para('we look forward to celebrating with you at midnight.'),
+    para('see you soon'),
     para('lost', true)
   ].filter(Boolean).join('\n');
   return {
     from: process.env.MAIL_FROM,
     to,
-    subject: 'party like it’s 1999',
-    text: `hi ${shown}\n\nyou are invited to ‘party like it’s 1999’ on 31.12.26\n\n${payment ? `${payment}\n\n` : ''}guests are strongly recommended to arrive before 23:00.\n\nplease fill in the form by 30.12.26 at 18:00\n\nenter\n${link}\n\nwe look forward to celebrating with you at midnight.\n\nlost`,
+    subject: 'you are invited to party like it’s 1999',
+    text: `lost nye\n\n${shown}\n\nyou are invited to party like it’s 1999\n\n31.12.26\n\n21:00 - 06:00\n\n${paymentRequired ? 'to confirm your place a £25 donation is required\n\n' : ''}guests are strongly recommended to arrive before 23:00\n\nplease fill in the form by 30.12.26 at 22:00\n\nenter\n${link}\n\nsee you soon\n\nlost`,
     html: layout(content)
   };
 }
@@ -143,9 +146,9 @@ function confirmationMessage({ to, name, token }) {
   return {
     from: process.env.MAIL_FROM,
     to,
-    subject: '‘party like it’s 1999’ confirmation',
-    text: `hi ${shown}\n\nyour place at ‘party like it’s 1999’ is confirmed.\n\nmanage your guests\n${link}\n\nlost`,
-    html: layout([para(`hi ${esc(shown)}`), para('your place at ‘party like it’s 1999’ is confirmed.'), button(link, 'manage your guests'), para('lost', true)].join('\n'))
+    subject: 'party like it’s 1999 confirmation',
+    text: `hi ${shown}\n\nyour place at party like it’s 1999 is confirmed\n\naddress: 20 john prince's street, W1G 0BJ\n\nmanage your guests\n${link}\n\nlost`,
+    html: layout([para(`hi ${esc(shown)}`), para('your place at party like it’s 1999 is confirmed'), para("address: 20 john prince's street, W1G 0BJ"), button(link, 'manage your guests'), para('lost', true)].join('\n'))
   };
 }
 
