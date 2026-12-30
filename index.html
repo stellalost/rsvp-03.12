@@ -941,7 +941,7 @@
       canAdd
         ? `
     <h2>your guests</h2>
-    <p class="dim">you can add ${me.quota} ${me.quota === 1 ? "guest" : "guests"} in total. ${me.descendants_payment_required ? `each invited guest will have to pay ${PAYMENT_AMOUNT}.` : "your guests do not need to pay."} ${me.level + 1 < MAX_LEVEL && me.child_quota > 0 ? `each of them can add ${me.child_quota === 1 ? "1 guest" : me.child_quota + " guests"}.` : `they can't add guests of their own.`}</p>
+    <p class="dim">you can add ${me.quota} ${me.quota === 1 ? "guest" : "guests"} in total. ${me.descendants_payment_required ? `each invited guest will have to pay ${PAYMENT_AMOUNT} for their concession VIP ticket.` : "your guests do not need to pay."} ${me.level + 1 < MAX_LEVEL && me.child_quota > 0 ? `each of them can add ${me.child_quota === 1 ? "1 guest" : me.child_quota + " guests"}.` : `they can't add guests of their own.`}</p>
     ${
       confirmed && remaining > 0
         ? `
