@@ -147,8 +147,8 @@ function confirmationMessage({ to, name, token }) {
     from: process.env.MAIL_FROM,
     to,
     subject: 'party like it’s 1999 confirmation',
-    text: `hi ${shown}\n\nyour place at party like it’s 1999 is confirmed.\n\naddress: 20 john prince's street, W1G 0BJ\n\nmanage your guests\n${link}\n\nlost`,
-    html: layout([para(`hi ${esc(shown)}`), para('your place at party like it’s 1999 is confirmed.'), para("address: 20 john prince's street, W1G 0BJ"), button(link, 'manage your guests'), para('lost', true)].join('\n'))
+    text: `hi ${shown}\n\nyour place at party like it’s 1999 is confirmed\n\naddress: 20 john prince's street, W1G 0BJ\n\nmanage your guests\n${link}\n\nlost`,
+    html: layout([para(`hi ${esc(shown)}`), para('your place at party like it’s 1999 is confirmed'), para("address: 20 john prince's street, W1G 0BJ"), button(link, 'manage your guests'), para('lost', true)].join('\n'))
   };
 }
 
