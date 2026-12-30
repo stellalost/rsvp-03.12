@@ -1,8 +1,8 @@
-import { db, hash, newToken, bearer, emailOk, guard, sendMany, LIST_CLOSED, LIST_FULL } from './_lib.js';
+import { db, hash, newToken, bearer, emailOk, guard, sendMany, invitesClosed, INVITES_CLOSED_MESSAGE } from './_lib.js';
 
 export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
-  if (LIST_CLOSED) return res.status(403).json({ error: LIST_FULL });
+  if (invitesClosed()) return res.status(403).json({ error: INVITES_CLOSED_MESSAGE });
   const token = bearer(req);
   const guests = req.body?.guests;
   if (!token || !Array.isArray(guests) || guests.length < 1 || guests.length > 3000) return res.status(400).json({ error: 'that is more guests than you have left.' });

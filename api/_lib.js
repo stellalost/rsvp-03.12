@@ -15,6 +15,9 @@ export const PAYMENT_AMOUNT = 2500;
 export const PAYMENT_CURRENCY = 'gbp';
 export const LIST_CLOSED = false;
 export const LIST_FULL = 'the list is now full and new submissions can\'t be accepted.';
+export const INVITE_DEADLINE = Date.parse('2026-12-30T23:00:00+00:00');
+export const invitesClosed = (now = Date.now()) => now >= INVITE_DEADLINE;
+export const INVITES_CLOSED_MESSAGE = 'guest invitations closed at 23:00 on 30 December.';
 
 function encryptionKey() {
   const key = Buffer.from(process.env.TOKEN_ENCRYPTION_KEY || '', 'base64');

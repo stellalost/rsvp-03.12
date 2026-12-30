@@ -327,6 +327,10 @@
       const MOCK =
         location.protocol === "file:" || location.search.includes("mock");
       const CAPACITY = 5000;
+      const INVITE_DEADLINE = Date.parse("2026-12-30T23:00:00+00:00");
+      const invitesClosed = () => Date.now() >= INVITE_DEADLINE;
+      const INVITES_CLOSED_MESSAGE =
+        "guest invitations closed at 23:00 on 30 December.";
       const LIST_CLOSED = false;
       const LIST_FULL =
         "the list is now full and new submissions can't be accepted.";
@@ -490,7 +494,7 @@
               children: [],
               remaining: 0,
               released: false,
-              closed: LIST_CLOSED,
+              closed: invitesClosed(),
             };
           if (me.status === "applied") me.status = "confirmed";
           me.paid = !!me.paid_at;
@@ -503,7 +507,7 @@
             children,
             remaining: canAdd ? Math.max(0, me.quota - children.length) : 0,
             released: true,
-            closed: LIST_CLOSED,
+            closed: invitesClosed(),
             capacityLeft: CAPACITY - reservedPlaces(db),
           };
         },
@@ -542,7 +546,7 @@
         // server must do this in ONE transaction: check quota, level, capacity, duplicate emails
         async addGuests(token, guests) {
           await wait(300);
-          if (LIST_CLOSED) throw new Error(LIST_FULL);
+          if (invitesClosed()) throw new Error(INVITES_CLOSED_MESSAGE);
           const me = db.find((d) => d.token === token);
           const used = kids(me.id).filter((c) => c.status !== "revoked").length;
           if (me.level >= MAX_LEVEL) throw new Error("you can't add guests.");
@@ -581,7 +585,7 @@
         },
         async editGuest(token, id, email) {
           await wait(200);
-          if (LIST_CLOSED) throw new Error(LIST_FULL);
+          if (invitesClosed()) throw new Error(INVITES_CLOSED_MESSAGE);
           const me = db.find(
             (d) => d.token === token && d.status !== "revoked",
           );
@@ -944,12 +948,12 @@
     <h2>your guests</h2>
     <p class="dim">you can add ${me.quota} ${me.quota === 1 ? "guest" : "guests"} in total. ${me.descendants_payment_required ? `each invited guest will have to pay ${PAYMENT_AMOUNT} for their concession VIP ticket.` : "your guests do not need to pay."} ${me.level + 1 < MAX_LEVEL && me.child_quota > 0 ? `each of them can add ${me.child_quota === 1 ? "1 guest" : me.child_quota + " guests"}.` : `they can't add guests of their own.`}</p>
     ${
-      confirmed && remaining > 0
+      confirmed && remaining > 0 && !data.closed
         ? `
       <div id="rows"></div>
       <p class="dim">${remaining} left</p>
     `
-        : `<p class="dim">you have used all your guest places.</p>`
+        : `<p class="dim">${data.closed ? INVITES_CLOSED_MESSAGE : "you have used all your guest places."}</p>`
     }
     ${children.length ? `<div class="list">${children.map((c) => `<div class="guest-edit"><span>${esc(c.name)} <span class="dim">${c.payment_required ? `${PAYMENT_AMOUNT} · ${c.paid ? "paid" : "unpaid"}` : "free"}</span></span><input type="email" value="${esc(c.email)}" aria-label="email for ${esc(c.name)}" data-email="${c.id}"><span class="acts"><button class="btn small" type="button" data-save="${c.id}">save</button><button class="btn ghost" type="button" data-del="${c.id}">delete</button></span><p class="hint" hidden></p></div>`).join("")}</div><p class="dim">save sends a new invite. the old link stops working. delete takes them off your list.</p>` : ""}
     `
@@ -975,10 +979,10 @@
             hint.hidden = true;
           };
           btn.onclick = async () => {
-            if (data.closed) {
+            if (data.closed || invitesClosed()) {
               btn.disabled = true;
               hint.hidden = false;
-              hint.textContent = LIST_FULL;
+              hint.textContent = INVITES_CLOSED_MESSAGE;
               return;
             }
             input.classList.remove("bad");
@@ -1048,10 +1052,10 @@
           $("#gn").oninput = clearErr;
           $("#ge").oninput = clearErr;
           $("#invite").onclick = async () => {
-            if (data.closed) {
+            if (data.closed || invitesClosed()) {
               $("#invite").disabled = true;
               $("#guest-err").hidden = false;
-              $("#guest-err").textContent = LIST_FULL;
+              $("#guest-err").textContent = INVITES_CLOSED_MESSAGE;
               return;
             }
             clearErr();
