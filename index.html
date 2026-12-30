@@ -779,6 +779,7 @@
         removeGuest: (t, id) =>
           call("guest-remove", { method: "POST", token: t, body: { id } }),
         adminList: () => call("admin/list", { admin: 1 }),
+        adminSales: () => call("admin/sales", { admin: 1 }),
         adminSeed: (rows) =>
           call("admin/seed", { method: "POST", admin: 1, body: { rows } }),
         adminRevoke: (id) =>
@@ -1137,6 +1138,7 @@
 
         app.innerHTML = `
     <p class="sub">guest list admin</p>
+    <p><a href="#admin-sales">ticket sales tracker</a></p>
     <p>${reserved} / ${CAPACITY} places <span class="dim">(${confirmed} confirmed)</span></p>
     <section><h2>stats</h2><p>${paid} guest${paid === 1 ? "" : "s"} paid ${PAYMENT_AMOUNT} (£${paid * 25} total)</p></section>
     <p class="actions"><button class="btn" id="dl">download invited and confirmed</button><button class="btn" id="dl-confirmed">download confirmed</button><button class="btn" id="clear">clear registry</button></p>
@@ -1388,9 +1390,34 @@
         );
       }
 
+      async function adminSalesView() {
+        app.innerHTML = '<p class="sub dim">loading sales...</p>';
+        const render = async () => {
+          const [{ rows }, sales] = await Promise.all([api.adminList(), api.adminSales()]);
+          const paid = rows.filter((r) => r.status !== "revoked" && r.paid_at).length;
+          app.innerHTML = `
+            <p class="sub">ticket sales tracker</p>
+            <p><a href="#admin">back to admin</a></p>
+            <section><h2>stats (rsvp system)</h2><p>${paid} guest${paid === 1 ? "" : "s"} paid ${PAYMENT_AMOUNT} (£${paid * 25} total)</p></section>
+            <section><h2>standard sales (ticket tailor)</h2><p>today: ${sales.today} tickets · £${sales.todayRevenue.toFixed(2)} revenue</p><p>total to date: ${sales.total} tickets · £${sales.totalRevenue.toFixed(2)} revenue</p></section>
+            <section><h2>private-link sales (ticket tailor)</h2><p>today: ${sales.privateToday} tickets · £${sales.privateTodayRevenue.toFixed(2)} revenue</p><p>total to date: ${sales.privateTotal} tickets · £${sales.privateTotalRevenue.toFixed(2)} revenue</p>
+              ${Object.entries(sales.privateByPrice).map(([price, stats]) => `<p>£${esc(price)} tickets — today: ${stats.today} (£${stats.todayRevenue.toFixed(2)}); overall: ${stats.total} (£${stats.totalRevenue.toFixed(2)})</p>`).join("")}
+            </section>
+            <p class="dim">updated ${new Date(sales.updatedAt).toLocaleTimeString()}</p>`;
+        };
+        await render();
+        clearInterval(window.salesRefresh);
+        window.salesRefresh = setInterval(() => render().catch(e => { app.innerHTML = notice(e.message, true); }), 60000);
+      }
+
       /* ---------- router (token lives in the #fragment so it stays out of server logs) ---------- */
       function route() {
         const h = location.hash.slice(1);
+        clearInterval(window.salesRefresh);
+        if (h === "admin-sales")
+          return adminSalesView().catch((e) => {
+            app.innerHTML = notice(e.message, true);
+          });
         if (h === "admin")
           return adminView().catch((e) => {
             app.innerHTML = notice(e.message, true);
