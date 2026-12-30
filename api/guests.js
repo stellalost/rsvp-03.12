@@ -10,6 +10,10 @@ export default async function handler(req, res) {
   if (clean.some((g) => !g.name || !emailOk(g.email))) return res.status(400).json({ error: 'each guest needs a name and a valid email.' });
   if (new Set(clean.map((g) => g.email)).size !== clean.length) return res.status(400).json({ error: 'you entered the same email twice.' });
 
+  const { data: ticketMatches, error: ticketError } = await db.from('ticket_buyer_emails').select('email').in('email', clean.map((g) => g.email));
+  if (ticketError) return res.status(503).json({ error: 'ticket lookup unavailable. please try again later.' });
+  if (ticketMatches?.length) return res.status(409).json({ error: 'someone on this invite list has already bought a ticket.' });
+
   const raw = clean.map(() => newToken());
   const payload = clean.map((g, i) => ({ ...g, token_hash: hash(raw[i]) }));
   const { data, error } = await db.rpc('add_guests', { p_token_hash: hash(token), p_guests: payload });
