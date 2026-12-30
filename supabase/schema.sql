@@ -116,9 +116,6 @@ returns setof invites language plpgsql as $$
 declare incoming int;
 begin
   perform pg_advisory_xact_lock(1400);
-  if clock_timestamp() >= timestamptz '2026-12-30 23:00:00 Europe/London' then
-    raise exception 'guest invitations closed at 23:00 on 30 December.';
-  end if;
   select coalesce(sum(
     1
     + greatest(coalesce((r->>'quota')::int, 3), 0)
