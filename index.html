@@ -1132,11 +1132,13 @@
             })
             .join("");
         const confirmed = rows.filter((r) => r.status === "confirmed").length;
+        const paid = rows.filter((r) => r.status !== "revoked" && r.paid_at).length;
         const reserved = reservedPlaces(rows);
 
         app.innerHTML = `
     <p class="sub">guest list admin</p>
     <p>${reserved} / ${CAPACITY} places <span class="dim">(${confirmed} confirmed)</span></p>
+    <section><h2>stats</h2><p>${paid} guest${paid === 1 ? "" : "s"} paid ${PAYMENT_AMOUNT} (£${paid * 25} total)</p></section>
     <p class="actions"><button class="btn" id="dl">download invited and confirmed</button><button class="btn" id="dl-confirmed">download confirmed</button><button class="btn" id="clear">clear registry</button></p>
     <div class="bar"><i style="width:${Math.min(100, (reserved / CAPACITY) * 100)}%"></i></div>
     <div id="flash"></div>
