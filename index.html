@@ -1395,14 +1395,19 @@
         const render = async () => {
           const [{ rows }, sales] = await Promise.all([api.adminList(), api.adminSales()]);
           const paid = rows.filter((r) => r.status !== "revoked" && r.paid_at).length;
+          const confirmed = rows.filter((r) => r.status === "confirmed").length;
+          const sent = rows.filter((r) => r.status !== "revoked").length;
+          const ticketTailorRevenue = sales.totalRevenue + sales.privateTotalRevenue;
+          const totalRevenue = ticketTailorRevenue + paid * 25;
           app.innerHTML = `
             <p class="sub">ticket sales tracker</p>
             <p><a href="#admin">back to admin</a></p>
-            <section><h2>stats (rsvp system)</h2><p>${paid} guest${paid === 1 ? "" : "s"} paid ${PAYMENT_AMOUNT} (£${paid * 25} total)</p></section>
+            <section><h2>stats (formal guestlist system)</h2><p>${paid} guest${paid === 1 ? "" : "s"} paid ${PAYMENT_AMOUNT} (£${paid * 25} total)</p><p>${confirmed}/${sent} RSVPs confirmed</p></section>
             <section><h2>standard sales (ticket tailor)</h2><p>today: ${sales.today} tickets · £${sales.todayRevenue.toFixed(2)} revenue</p><p>total to date: ${sales.total} tickets · £${sales.totalRevenue.toFixed(2)} revenue</p></section>
             <section><h2>private-link sales (ticket tailor)</h2><p>today: ${sales.privateToday} tickets · £${sales.privateTodayRevenue.toFixed(2)} revenue</p><p>total to date: ${sales.privateTotal} tickets · £${sales.privateTotalRevenue.toFixed(2)} revenue</p>
               ${Object.entries(sales.privateByPrice).map(([price, stats]) => `<p>£${esc(price)} tickets — today: ${stats.today} (£${stats.todayRevenue.toFixed(2)}); overall: ${stats.total} (£${stats.totalRevenue.toFixed(2)})</p>`).join("")}
             </section>
+            <section><h2>grand total</h2><p>£${totalRevenue.toFixed(2)} revenue</p></section>
             <p class="dim">updated ${new Date(sales.updatedAt).toLocaleTimeString()}</p>`;
         };
         await render();
