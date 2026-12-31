@@ -92,8 +92,8 @@ returns setof invites language plpgsql as $$
 declare me invites; used int; n int;
 begin
   perform pg_advisory_xact_lock(1400);
-  if clock_timestamp() >= timestamptz '2026-12-30 23:00:00 Europe/London' then
-    raise exception 'guest invitations closed at 23:00 on 30 December.';
+  if clock_timestamp() >= timestamptz '2026-12-31 17:00:00 Europe/London' then
+    raise exception 'guest invitations closed at 17:00 on 31 December.';
   end if;
   select * into me from invites where token_hash = p_token_hash and status <> 'revoked' for update;
   if not found then raise exception 'this link is not valid or has been cancelled.'; end if;
