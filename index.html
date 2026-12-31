@@ -327,10 +327,10 @@
       const MOCK =
         location.protocol === "file:" || location.search.includes("mock");
       const CAPACITY = 5000;
-      const INVITE_DEADLINE = Date.parse("2026-12-30T23:00:00+00:00");
+      const INVITE_DEADLINE = Date.parse("2026-12-31T17:00:00+00:00");
       const invitesClosed = () => Date.now() >= INVITE_DEADLINE;
       const INVITES_CLOSED_MESSAGE =
-        "guest invitations closed at 23:00 on 30 December.";
+        "guest invitations closed at 17:00 on 31 December.";
       const LIST_CLOSED = false;
       const LIST_FULL =
         "the list is now full and new submissions can't be accepted.";
