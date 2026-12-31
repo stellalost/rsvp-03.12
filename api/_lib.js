@@ -167,9 +167,7 @@ function guestMessage({ to, name, token, paymentRequired }) {
     para("you are invited to party like it’s 1999"),
     para("31.12.26"),
     para("21:00 - 06:00"),
-    para(
-      "to confirm your place on the VIP guest list a donation of £25 is required",
-    ),
+    paymentRequired && para("to confirm your place a £25 donation is required"),
     para("guests are strongly recommended to arrive before 23:00"),
     para("please fill in the form by 31.12.26 at 17:00"),
     button(link, "enter"),
