@@ -494,7 +494,8 @@
               children: [],
               remaining: 0,
               released: false,
-              closed: invitesClosed(),
+              closed: LIST_CLOSED,
+              invites_closed: invitesClosed(),
             };
           if (me.status === "applied") me.status = "confirmed";
           me.paid = !!me.paid_at;
@@ -507,7 +508,8 @@
             children,
             remaining: canAdd ? Math.max(0, me.quota - children.length) : 0,
             released: true,
-            closed: invitesClosed(),
+            closed: LIST_CLOSED,
+            invites_closed: invitesClosed(),
             capacityLeft: CAPACITY - reservedPlaces(db),
           };
         },
@@ -948,12 +950,12 @@
     <h2>your guests</h2>
     <p class="dim">you can add ${me.quota} ${me.quota === 1 ? "guest" : "guests"} in total. ${me.descendants_payment_required ? `each invited guest will have to pay ${PAYMENT_AMOUNT}.` : "your guests do not need to pay."} ${me.level + 1 < MAX_LEVEL && me.child_quota > 0 ? `each of them can add ${me.child_quota === 1 ? "1 guest" : me.child_quota + " guests"}.` : `they can't add guests of their own.`}</p>
     ${
-      confirmed && remaining > 0 && !data.closed
+      confirmed && remaining > 0 && !data.invites_closed
         ? `
       <div id="rows"></div>
       <p class="dim">${remaining} left</p>
     `
-        : `<p class="dim">${data.closed ? INVITES_CLOSED_MESSAGE : "you have used all your guest places."}</p>`
+        : `<p class="dim">${data.invites_closed ? INVITES_CLOSED_MESSAGE : "you have used all your guest places."}</p>`
     }
     ${children.length ? `<div class="list">${children.map((c) => `<div class="guest-edit"><span>${esc(c.name)} <span class="dim">${c.payment_required ? `${PAYMENT_AMOUNT} · ${c.paid ? "paid" : "unpaid"}` : "free"}</span></span><input type="email" value="${esc(c.email)}" aria-label="email for ${esc(c.name)}" data-email="${c.id}"><span class="acts"><button class="btn small" type="button" data-save="${c.id}">save</button><button class="btn ghost" type="button" data-del="${c.id}">delete</button></span><p class="hint" hidden></p></div>`).join("")}</div><p class="dim">save sends a new invite. the old link stops working. delete takes them off your list.</p>` : ""}
     `
@@ -979,7 +981,7 @@
             hint.hidden = true;
           };
           btn.onclick = async () => {
-            if (data.closed || invitesClosed()) {
+            if (data.invites_closed || invitesClosed()) {
               btn.disabled = true;
               hint.hidden = false;
               hint.textContent = INVITES_CLOSED_MESSAGE;
@@ -1052,7 +1054,7 @@
           $("#gn").oninput = clearErr;
           $("#ge").oninput = clearErr;
           $("#invite").onclick = async () => {
-            if (data.closed || invitesClosed()) {
+            if (data.invites_closed || invitesClosed()) {
               $("#invite").disabled = true;
               $("#guest-err").hidden = false;
               $("#guest-err").textContent = INVITES_CLOSED_MESSAGE;
