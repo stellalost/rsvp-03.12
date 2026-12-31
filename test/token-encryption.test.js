@@ -7,12 +7,7 @@ process.env.SUPABASE_SERVICE_KEY = 'test';
 process.env.RESEND_API_KEY = 're_test';
 process.env.TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
 
-const { sealToken, openToken, INVITE_DEADLINE, invitesClosed } = await import('../api/_lib.js');
-
-test('guest invitations close at 17:00 London time on 31 December 2026', () => {
-  assert.equal(invitesClosed(INVITE_DEADLINE - 1), false);
-  assert.equal(invitesClosed(INVITE_DEADLINE), true);
-});
+const { sealToken, openToken } = await import('../api/_lib.js');
 
 test('payment handoff tokens are encrypted and authenticated', () => {
   const token = 'private-invite-token';

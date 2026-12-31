@@ -35,7 +35,6 @@ export default async function handler(req, res) {
   const { data: existing } = await db.from('invites').select('id,email,status,access,quota,level,payment_required,paid_at,stripe_checkout_session_id').eq('token_hash', hash(token)).neq('status', 'revoked').maybeSingle();
   if (!existing) return res.status(404).json({ error: 'this link is not valid or has been cancelled.' });
   if (existing.status === 'confirmed') return res.json({ ok: true });
-  if (existing.status === 'invited' && LIST_CLOSED) return res.status(403).json({ error: LIST_FULL });
 
   if (existing.payment_required && !existing.paid_at) {
     const { data, error } = await db.from('invites').update({ name, last_name, status: 'applied', applied_at: existing.status === 'invited' ? new Date().toISOString() : undefined, token_ciphertext: sealToken(token) }).eq('id', existing.id).in('status', ['invited', 'applied']).select('id,email,stripe_checkout_session_id').maybeSingle();

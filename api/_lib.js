@@ -23,10 +23,6 @@ export const PAYMENT_CURRENCY = "gbp";
 export const LIST_CLOSED = false;
 export const LIST_FULL =
   "the list is now full and new submissions can't be accepted.";
-export const INVITE_DEADLINE = Date.parse("2026-12-31T17:00:00+00:00");
-export const invitesClosed = (now = Date.now()) => now >= INVITE_DEADLINE;
-export const INVITES_CLOSED_MESSAGE =
-  "guest invitations closed at 17:00 on 31 December.";
 
 function encryptionKey() {
   const key = Buffer.from(process.env.TOKEN_ENCRYPTION_KEY || "", "base64");
@@ -134,7 +130,7 @@ function applyMessage({ to, name, token, paymentRequired }) {
     from: process.env.MAIL_FROM,
     to,
     subject: "you are invited to party like it’s 1999",
-    text: `lost nye\n\n${shown}\n\nyou are invited to party like it’s 1999\n\n31.12.26\n\n21:00 - 06:00\n\nas a friend of lost, your ticket is complimentary, and includes three £25 concession tickets for your guests\n\nguests are strongly recommended to arrive before 23:00\n\nplease fill in the form by 31.12.26 at 17:00\n\nenter\n${link}\n\nsee you soon\n\nlost`,
+    text: `lost nye\n\n${shown}\n\nyou are invited to party like it’s 1999\n\n31.12.26\n\n21:00 - 06:00\n\nas a friend of lost, your ticket is complimentary, and includes three £25 concession tickets for your guests\n\nguests are strongly recommended to arrive before 23:00\n\nplease fill in the form\n\nenter\n${link}\n\nsee you soon\n\nlost`,
     html: layout(
       [
         para("lost nye"),
@@ -146,7 +142,7 @@ function applyMessage({ to, name, token, paymentRequired }) {
           "as a friend of lost, your ticket is complimentary, and includes three £25 concession tickets for your guests",
         ),
         para("guests are strongly recommended to arrive before 23:00"),
-        para("please fill in the form by 31.12.26 at 17:00"),
+        para("please fill in the form"),
         button(link, "enter"),
         para("see you soon"),
         para("lost", true),
@@ -169,7 +165,7 @@ function guestMessage({ to, name, token, paymentRequired }) {
     para("21:00 - 06:00"),
     paymentRequired && para("to confirm your place a £25 donation is required"),
     para("guests are strongly recommended to arrive before 23:00"),
-    para("please fill in the form by 31.12.26 at 17:00"),
+    para("please fill in the form"),
     button(link, "enter"),
     para("see you soon"),
     para("lost", true),
@@ -180,7 +176,7 @@ function guestMessage({ to, name, token, paymentRequired }) {
     from: process.env.MAIL_FROM,
     to,
     subject: "you are invited to party like it’s 1999",
-    text: `lost nye\n\n${shown}\n\nyou are invited to party like it’s 1999\n\n31.12.26\n\n21:00 - 06:00\n\n${paymentRequired ? "to confirm your place a £25 donation is required\n\n" : ""}guests are strongly recommended to arrive before 23:00\n\nplease fill in the form by 31.12.26 at 17:00\n\nenter\n${link}\n\nsee you soon\n\nlost`,
+    text: `lost nye\n\n${shown}\n\nyou are invited to party like it’s 1999\n\n31.12.26\n\n21:00 - 06:00\n\n${paymentRequired ? "to confirm your place a £25 donation is required\n\n" : ""}guests are strongly recommended to arrive before 23:00\n\nplease fill in the form\n\nenter\n${link}\n\nsee you soon\n\nlost`,
     html: layout(content),
   };
 }
